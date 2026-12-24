@@ -2,7 +2,7 @@
 
 Pet management for individuals and families. One Next.js app; see `docs/design/UI_petos.html` for the original design.
 
-**Status:** milestone 0 (theme, responsive layout, test setup). The overview page shows sample data, and there is no login or database yet.
+See [PROJECT.md](PROJECT.md) for status, decisions and next steps. Copy `.env.example` to `.env` and add your MongoDB URI before starting.
 
 ## Commands
 
