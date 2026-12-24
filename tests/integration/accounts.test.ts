@@ -4,45 +4,18 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as actions from "@/modules/accounts/actions";
 import { PasswordResetRequestModel, UserModel } from "@/modules/accounts/models";
 import * as accounts from "@/modules/accounts/service";
-import type { AppRole } from "@/server/access/permissions";
 import { AuditLogModel } from "@/server/audit";
-import { getAuth } from "@/server/auth";
 import { connectDb } from "@/server/db/connection";
 import { withinLimit } from "@/server/rate-limit";
 import { DEFAULT_APPEARANCE } from "@/theme/appearance";
+import { actAs, call, cookieOf, newIp, PASSWORD, register } from "./helpers";
 
-/** The headers the "browser" sends to Server Actions in these tests. */
-let requestHeaders = new Headers();
-vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
+vi.mock("next/headers", async () => {
+  const { browser } = await import("./helpers");
+  return { headers: async () => browser.headers };
+});
 
-const PASSWORD = "correct horse battery";
-const newIp = () => Array.from({ length: 4 }, () => 1 + Math.floor(Math.random() * 250)).join(".");
-
-async function call(path: string, body: object, headers: Record<string, string> = {}) {
-  const auth = await getAuth();
-  return auth.handler(
-    new Request(`http://localhost:3000/api/auth${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: "http://localhost:3000", "x-forwarded-for": newIp(), ...headers },
-      body: JSON.stringify(body),
-    }),
-  );
-}
-
-const cookieOf = (response: Response) => response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 const logIn = (email: string, password: string) => call("/sign-in/email", { email, password });
-
-async function register(role: AppRole = "USER", extra: object = {}) {
-  const email = `${randomUUID()}@example.com`;
-  const response = await call("/sign-up/email", { name: "Test Person", email, password: PASSWORD, ...extra });
-  expect(response.status).toBe(200);
-  const user = await UserModel.findOneAndUpdate({ email }, { $set: { appRole: role } }).orFail().lean();
-  return { id: String(user._id), email, appRole: role, cookie: cookieOf(response) };
-}
-
-function actAs(user?: { cookie: string }) {
-  requestHeaders = new Headers({ "x-forwarded-for": newIp(), ...(user && { cookie: user.cookie }) });
-}
 
 async function pendingRequest(email: string) {
   await accounts.requestPasswordReset(email);

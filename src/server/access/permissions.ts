@@ -13,3 +13,21 @@ const ROLE_PERMISSIONS: Record<Exclude<AppRole, "SUPER_ADMIN">, readonly AppPerm
 export function can(user: { appRole: AppRole }, permission: AppPermission) {
   return user.appRole === "SUPER_ADMIN" || ROLE_PERMISSIONS[user.appRole].includes(permission);
 }
+
+/** Roles inside one household. They are separate from the application roles above, and neither implies the other. */
+export const HOUSEHOLD_ROLES = ["OWNER", "FAMILY_ADMIN", "MEMBER", "CAREGIVER", "VIEWER"] as const;
+export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
+
+export type HouseholdPermission = "household.update" | "household.transfer" | "members.manage";
+
+const HOUSEHOLD_ROLE_PERMISSIONS: Record<HouseholdRole, readonly HouseholdPermission[]> = {
+  OWNER: ["household.update", "household.transfer", "members.manage"],
+  FAMILY_ADMIN: ["household.update", "members.manage"],
+  MEMBER: [],
+  CAREGIVER: [],
+  VIEWER: [],
+};
+
+export function roleCan(role: HouseholdRole, permission: HouseholdPermission) {
+  return HOUSEHOLD_ROLE_PERMISSIONS[role].includes(permission);
+}

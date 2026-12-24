@@ -1,7 +1,8 @@
 import "server-only";
 import { headers } from "next/headers";
 import type { z } from "zod";
-import { can, type AppPermission } from "./access/permissions";
+import { findHousehold, type HouseholdContext } from "./access/household";
+import { can, roleCan, type AppPermission, type HouseholdPermission } from "./access/permissions";
 import { ActionError } from "./action-error";
 import { getCurrentUser, type CurrentUser } from "./auth/session";
 import { connectDb } from "./db/connection";
@@ -48,6 +49,15 @@ export function publicAction<S extends z.ZodType, T>(options: {
     });
 }
 
+async function loggedInUser(allowTemporaryPassword = false) {
+  const user = await getCurrentUser();
+  if (!user) throw new ActionError("Please log in again.");
+  if (user.mustChangePassword && !allowTemporaryPassword) {
+    throw new ActionError("Change your temporary password first.");
+  }
+  return user;
+}
+
 /** For logged-in people, optionally with an application permission. */
 export function userAction<S extends z.ZodType, T>(options: {
   schema: S;
@@ -58,15 +68,34 @@ export function userAction<S extends z.ZodType, T>(options: {
 }) {
   return (input: z.input<S>) =>
     run(async () => {
-      const user = await getCurrentUser();
-      if (!user) throw new ActionError("Please log in again.");
-      if (user.mustChangePassword && !options.allowTemporaryPassword) {
-        throw new ActionError("Change your temporary password first.");
-      }
+      const user = await loggedInUser(options.allowTemporaryPassword);
       if (options.permission && !can(user, options.permission)) {
         throw new ActionError("You don't have permission to do that.");
       }
       await enforce(options.limit, user.id);
       return options.handler(user, parse(options.schema, input));
+    });
+}
+
+/**
+ * For everything inside a household. Membership and role are read from the database every time,
+ * so the household id sent by the browser is only a claim. `permission: null` means any member.
+ */
+export function householdAction<S extends z.ZodType, T>(options: {
+  schema: S;
+  permission: HouseholdPermission | null;
+  limit?: Limit;
+  handler: (context: HouseholdContext, input: z.output<S>) => Promise<T>;
+}) {
+  return (householdId: string, input: z.input<S>) =>
+    run(async () => {
+      const user = await loggedInUser();
+      const context = await findHousehold(user, householdId);
+      if (!context) throw new ActionError("You no longer have access to this household.");
+      if (options.permission && !roleCan(context.role, options.permission)) {
+        throw new ActionError("You don't have permission to do that.");
+      }
+      await enforce(options.limit, user.id);
+      return options.handler(context, parse(options.schema, input));
     });
 }

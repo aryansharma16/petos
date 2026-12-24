@@ -1,5 +1,5 @@
 import "server-only";
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 import { getEnv } from "@/server/env";
 
 /** Survives hot reloads in development and is reused between requests in production. */
@@ -23,4 +23,15 @@ export function connectDb() {
       });
   }
   return cache.petosDb;
+}
+
+/** All of `work` is saved, or none of it. It can run more than once, so it must only touch the database. */
+export async function inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+  const { connection } = await connectDb();
+  const session = await connection.startSession();
+  try {
+    return await session.withTransaction(() => work(session));
+  } finally {
+    await session.endSession();
+  }
 }

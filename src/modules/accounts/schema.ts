@@ -1,19 +1,20 @@
 import { z } from "zod";
+import { objectIdSchema } from "@/lib/object-id";
 
 export const MIN_PASSWORD = 10;
 export const MAX_PASSWORD = 128;
 
 export const nameSchema = z.string().trim().min(1, "Enter your name").max(80, "Use 80 characters or fewer");
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address"));
+export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address"));
 const newPassword = z
   .string()
   .min(MIN_PASSWORD, `Use at least ${MIN_PASSWORD} characters`)
   .max(MAX_PASSWORD, `Use ${MAX_PASSWORD} characters or fewer`);
 const currentPassword = z.string().min(1, "Enter your password").max(MAX_PASSWORD);
 
-export const loginSchema = z.object({ email, password: currentPassword });
-export const registerSchema = z.object({ name: nameSchema, email, password: newPassword });
-export const forgotPasswordSchema = z.object({ email });
+export const loginSchema = z.object({ email: emailSchema, password: currentPassword });
+export const registerSchema = z.object({ name: nameSchema, email: emailSchema, password: newPassword });
+export const forgotPasswordSchema = z.object({ email: emailSchema });
 export const profileSchema = z.object({ name: nameSchema });
 
 export const changePasswordSchema = z
@@ -27,4 +28,4 @@ export const changePasswordSchema = z
     error: "Choose a password you aren't already using",
   });
 
-export const requestIdSchema = z.object({ requestId: z.string().regex(/^[0-9a-f]{24}$/) });
+export const requestIdSchema = z.object({ requestId: objectIdSchema });
