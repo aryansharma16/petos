@@ -1,6 +1,8 @@
 import { Palette, PawPrint } from "lucide-react";
+import { Suspense } from "react";
 import { householdPath, HomeIcon, HOUSEHOLD_NAV, MAIN_NAV, PREVIEW_HOUSEHOLD } from "./navigation";
 import { NavLink } from "./nav-link";
+import { SidebarUser } from "./sidebar-user";
 
 const itemClass =
   "flex h-9 items-center justify-center gap-2.5 rounded-md text-label-lg text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary-tint aria-[current=page]:text-primary-tint-foreground lg:h-8 pointer-coarse:h-11 lg:justify-start lg:px-2.5 [&_svg]:size-4.5 [&_svg]:shrink-0";
@@ -43,6 +45,11 @@ export function Sidebar() {
             <Palette aria-hidden />
           </SidebarLink>
         </nav>
+        <div className="min-h-11 border-t pt-2">
+          <Suspense>
+            <SidebarUser />
+          </Suspense>
+        </div>
       </div>
     </aside>
   );

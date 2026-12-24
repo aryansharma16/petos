@@ -9,10 +9,14 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "admin:create": "tsx --conditions=react-server --env-file=.env scripts/create-super-admin.ts"
   },
   "dependencies": {
+    "@better-auth/mongo-adapter": "^1.7.32",
+    "@hookform/resolvers": "^7.0.27",
     "@material/material-color-utilities": "^0.4.0",
+    "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
@@ -21,6 +25,7 @@
     "radix-ui": "^1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-hook-form": "^7.94.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
@@ -33,7 +38,9 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "mongodb-memory-server": "^12.1.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

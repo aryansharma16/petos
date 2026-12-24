@@ -48,7 +48,15 @@ export function applyAppearance({ mode, theme, seeds }: Appearance = read()) {
   html.setAttribute("data-theme", theme);
 }
 
-export function setAppearance(change: Partial<Appearance>) {
+const chosenListeners = new Set<(appearance: Appearance) => void>();
+
+/** Called when the person picks something, not when a saved choice is loaded. */
+export function onAppearanceChosen(listener: (appearance: Appearance) => void) {
+  chosenListeners.add(listener);
+  return () => void chosenListeners.delete(listener);
+}
+
+export function setAppearance(change: Partial<Appearance>, { chosen = true } = {}) {
   current = { ...read(), ...change };
   try {
     localStorage.setItem(STORAGE_KEY, serializeAppearance(current));
@@ -57,6 +65,7 @@ export function setAppearance(change: Partial<Appearance>) {
   }
   applyAppearance(current);
   listeners.forEach((notify) => notify());
+  if (chosen) for (const listener of chosenListeners) listener(current);
 }
 
 /** Keeps the page in step with the device setting and with other open tabs. */

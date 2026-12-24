@@ -1,9 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, fill, test } from "./fixtures";
+
+// Every test here starts logged in.
+test.beforeEach(async ({ user }) => void user);
 
 const css = (page: Page, name: string) =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 
-const pages = ["/h/demo/overview", "/h/demo/pets", "/account/appearance"];
+const pages = ["/h/demo/overview", "/h/demo/pets", "/account", "/account/appearance", "/change-password"];
 
 test("pages load cleanly without sideways scrolling, in light and dark", async ({ page }) => {
   const errors: string[] = [];
@@ -42,8 +46,10 @@ test("shows the navigation that fits the screen", async ({ page }, info) => {
 
 test("a custom color applies at once and is there before the first paint after reload", async ({ page }) => {
   await page.goto("/account/appearance");
-  await page.getByLabel("Primary color code").fill("#123456");
+  await fill(page.getByLabel("Primary color code"), "#123456");
   await expect.poll(() => css(page, "--primary")).toBe("#123456");
+
+  await page.waitForResponse((response) => response.request().method() === "POST");
 
   // Record the color as the body first appears, before React runs.
   await page.addInitScript(() => {
@@ -69,7 +75,7 @@ test("the color picker stays open while dragging, and its code follows", async (
   await page.goto("/account/appearance");
   const picker = page.getByLabel("Primary color picker");
   const before = await picker.elementHandle();
-  await picker.fill("#205080");
+  await fill(picker, "#205080");
   await expect(page.getByLabel("Primary color code")).toHaveValue("#205080");
   // A rebuilt input would close the browser's color popup.
   expect(await before!.evaluate((element) => element.isConnected)).toBe(true);

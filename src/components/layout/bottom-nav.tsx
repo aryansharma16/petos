@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, HeartPulse, House, Menu, Palette, PawPrint, Plus, Utensils } from "lucide-react";
+import { Camera, CircleUserRound, HeartPulse, House, Menu, PawPrint, Plus, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { householdPath, HOUSEHOLD_NAV, MAIN_NAV } from "./navigation";
@@ -62,7 +62,7 @@ export function BottomNav() {
                   {item.label}
                 </SheetLink>
               ))}
-            <SheetLink href="/account/appearance" icon={<Palette />}>Appearance</SheetLink>
+            <SheetLink href="/account" icon={<CircleUserRound />}>Account and appearance</SheetLink>
           </div>
         </DialogContent>
       </Dialog>

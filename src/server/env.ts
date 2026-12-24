@@ -8,6 +8,10 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-z0-9_-]{1,38}$/i, "may only use letters, numbers, - and _")
     .default("petos"),
+  BETTER_AUTH_SECRET: z
+    .string({ error: "is missing" })
+    .min(32, "must be at least 32 random characters"),
+  BETTER_AUTH_URL: z.url("must be a full address like https://petos.example.com").optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
