@@ -4,8 +4,11 @@ import type { ClientSession, Types } from "mongoose";
 import type { z } from "zod";
 import { dateIn, endOfDay } from "@/lib/dates";
 import { UserModel } from "@/modules/accounts/models";
-import { stillActive, type HouseholdContext } from "@/server/access/household";
-import { roleCan, type HouseholdRole } from "@/server/access/permissions";
+import { getConfig } from "@/server/access/config";
+import { hasPermission, notSuspended, stillActive, type HouseholdContext } from "@/server/access/household";
+import type { ModuleKey } from "@/server/access/modules";
+import { householdPermissionsOf, type AppRole, type HouseholdRole } from "@/server/access/permissions";
+import { visibleModules, type ModuleAccess } from "@/server/access/resolve";
 import { ActionError } from "@/server/action-error";
 import { audit } from "@/server/audit";
 import { inTransaction } from "@/server/db/connection";
@@ -16,20 +19,54 @@ const INVITE_DAYS = 7;
 
 type Person = { id: string; email: string };
 
-export type HouseholdSummary = { id: string; name: string; role: HouseholdRole };
+export type HouseholdSummary = {
+  id: string;
+  name: string;
+  role: HouseholdRole;
+  /** Suspended households are listed so people know why, but can't be opened. */
+  suspended: boolean;
+  /** The modules this person sees in this household's menus. */
+  modules: Partial<Record<ModuleKey, Exclude<ModuleAccess, "hidden">>>;
+};
 
 // Households
 
-/** The households a person can open now. */
-export async function listHouseholds(userId: string): Promise<HouseholdSummary[]> {
-  const memberships = await HouseholdMemberModel.find({ userId, ...stillActive() })
-    .setOptions({ acrossHouseholds: true })
-    .lean();
+/** The households a person belongs to now. */
+export async function listHouseholds(user: { id: string; appRole: AppRole }): Promise<HouseholdSummary[]> {
+  const [memberships, config] = await Promise.all([
+    HouseholdMemberModel.find({ userId: user.id, ...stillActive() }).setOptions({ acrossHouseholds: true }).lean(),
+    getConfig(),
+  ]);
   const roles = new Map(memberships.map((member) => [String(member.householdId), member.role]));
   const households = await HouseholdModel.find({ _id: { $in: [...roles.keys()] } }).lean();
   return households
-    .map(({ _id, name }) => ({ id: String(_id), name, role: roles.get(String(_id))! }))
+    .map(({ _id, name, status }) => {
+      const id = String(_id);
+      return {
+        id,
+        name,
+        role: roles.get(id)!,
+        suspended: status === "SUSPENDED",
+        modules: visibleModules(config, { user, householdId: id }),
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Removes the household and everything in it. Each later module that stores household data must
+ * add its collection here. The audit log keeps that it happened.
+ */
+export async function deleteHousehold({ user, household }: HouseholdContext, confirmName: string) {
+  if (confirmName.trim() !== household.name) throw new ActionError("Type the household's name exactly to confirm.");
+  const householdId = household.id;
+  await inTransaction(async (session) => {
+    await InvitationModel.deleteMany({ householdId }, { session });
+    await HouseholdMemberModel.deleteMany({ householdId }, { session });
+    const { deletedCount } = await HouseholdModel.deleteOne({ _id: householdId }, { session });
+    if (!deletedCount) throw new ActionError("This household was already deleted.");
+    await audit("household.deleted", user.id, householdId, { householdId, session, details: { name: household.name } });
+  });
 }
 
 /** Creates the household and its owner together. Sending the same form again returns the first result. */
@@ -63,7 +100,9 @@ export async function updateHousehold({ user, household }: HouseholdContext, inp
 // Members
 
 /** Emails are only included for people who manage members. */
-export async function listMembers({ user, role, household }: HouseholdContext) {
+export async function listMembers(context: HouseholdContext) {
+  const { user, household } = context;
+  const showEmails = hasPermission(context, "members.manage");
   const members = await HouseholdMemberModel.find({ householdId: household.id }).sort({ createdAt: 1 }).lean();
   const users = await UserModel.find({ _id: { $in: members.map((member) => member.userId) } }).lean();
   const byId = new Map(users.map((person) => [String(person._id), person]));
@@ -73,7 +112,7 @@ export async function listMembers({ user, role, household }: HouseholdContext) {
     return {
       id: String(member._id),
       name: person?.name ?? "Deleted account",
-      email: roleCan(role, "members.manage") ? (person?.email ?? null) : null,
+      email: showEmails ? (person?.email ?? null) : null,
       role: member.role,
       isYou: String(member.userId) === user.id,
       accessEndsOn: lastDay(member.expiresAt, household.timezone),
@@ -94,7 +133,9 @@ export async function updateMember(context: HouseholdContext, input: z.output<ty
       { session },
     );
     if (!matchedCount) throw new ActionError("This person's role just changed. Reload the page.");
-    if (!roleCan(input.role, "members.manage")) await revokeInvitationsFrom(household.id, member.userId, session);
+    if (!householdPermissionsOf(input.role, context.config.roles).includes("members.manage")) {
+      await revokeInvitationsFrom(household.id, member.userId, session);
+    }
     await audit("member.updated", user.id, member.userId, { householdId: household.id, session });
   });
 }
@@ -256,7 +297,7 @@ export async function previewInvitation(token: string, viewer: Person | null) {
     HouseholdModel.findById(invitation.householdId).lean(),
     UserModel.findById(invitation.invitedBy).lean(),
   ]);
-  if (!household) return null;
+  if (!household || household.status === "SUSPENDED") return null;
   return {
     householdName: household.name,
     inviterName: inviter?.name ?? "Someone",
@@ -282,6 +323,9 @@ export async function acceptInvitation(user: Person, token: string) {
     const { householdId, role, accessExpiresAt } = invitation;
     if (accessExpiresAt && accessExpiresAt <= new Date()) {
       throw new ActionError("The access this invitation gave has already ended. Ask for a new link.");
+    }
+    if (!(await HouseholdModel.exists({ _id: householdId, ...notSuspended() }).session(session))) {
+      throw new ActionError("This invitation has expired or was already used. Ask for a new link.");
     }
     if (await HouseholdMemberModel.exists({ householdId, userId: user.id, ...stillActive() }).session(session)) {
       throw new ActionError("You're already in this household.");

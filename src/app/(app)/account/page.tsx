@@ -1,4 +1,4 @@
-import { ChevronRight, KeyRound, Palette, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ChevronRight, House, KeyRound, Palette, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { LogOutButton } from "@/modules/accounts/components/log-out-button";
 import { ProfileForm } from "@/modules/accounts/components/profile-form";
-import { can } from "@/server/access/permissions";
+import { APP_ROLE_INFO, isStaff } from "@/server/access/permissions";
 import { requireUser } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Account" };
@@ -32,15 +32,16 @@ async function Account() {
             <h2 className="text-title-lg">Your details</h2>
             <p className="text-body-sm break-all text-muted-foreground">{user.email}</p>
           </div>
-          {user.appRole !== "USER" && <Badge tone="primary">{user.appRole.replace("_", " ")}</Badge>}
+          {user.appRole !== "USER" && <Badge tone="primary">{APP_ROLE_INFO[user.appRole].label}</Badge>}
         </div>
         <ProfileForm name={user.name} />
       </Card>
       <Card className="divide-y overflow-hidden">
         <Row href="/account/appearance" icon={Palette} label="Appearance" />
+        <Row href="/onboarding" icon={House} label="New household" />
         <Row href="/change-password" icon={KeyRound} label="Change password" />
-        {can(user, "users.issueTemporaryPassword") && (
-          <Row href="/admin/password-requests" icon={ShieldCheck} label="Password requests" />
+        {isStaff(user) && (
+          <Row href="/admin" icon={ShieldCheck} label="Admin panel" />
         )}
       </Card>
       <LogOutButton />

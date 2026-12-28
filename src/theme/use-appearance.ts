@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 import {
   CUSTOM_STYLE_ID,
-  CUSTOM_THEME,
   DEFAULT_APPEARANCE,
+  isBuiltIn,
   parseAppearance,
   serializeAppearance,
   STORAGE_KEY,
@@ -35,14 +35,14 @@ export function applyAppearance({ mode, theme, seeds }: Appearance = read()) {
     mode === "dark" ||
     (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
 
-  if (theme === CUSTOM_THEME) {
+  if (!isBuiltIn(theme)) {
     let style = document.getElementById(CUSTOM_STYLE_ID);
     if (!style) {
       style = document.createElement("style");
       style.id = CUSTOM_STYLE_ID;
       document.head.appendChild(style);
     }
-    style.textContent = themeCss(CUSTOM_THEME, generatePalettes(seeds));
+    style.textContent = themeCss(theme, generatePalettes(seeds));
   }
   html.classList.toggle("dark", dark);
   html.setAttribute("data-theme", theme);

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "@/modules/accounts/components/login-form";
+import { LinkWithNext } from "../link-with-next";
 import { LeaveIfLoggedIn } from "../leave-if-logged-in";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -20,7 +21,9 @@ export default function LoginPage() {
         <LoginForm />
       </Suspense>
       <div className="flex flex-wrap justify-between gap-x-4">
-        <Link href="/register" className="py-2 text-label-lg text-primary hover:underline">Create an account</Link>
+        <Suspense>
+          <LinkWithNext href="/register">Create an account</LinkWithNext>
+        </Suspense>
         <Link href="/forgot-password" className="py-2 text-label-lg text-primary hover:underline">Forgot password?</Link>
       </div>
     </div>

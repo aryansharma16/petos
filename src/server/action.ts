@@ -1,8 +1,9 @@
 import "server-only";
 import { headers } from "next/headers";
 import type { z } from "zod";
-import { findHousehold, type HouseholdContext } from "./access/household";
-import { can, roleCan, type AppPermission, type HouseholdPermission } from "./access/permissions";
+import { findHousehold, hasPermission, moduleAccessIn, type HouseholdContext } from "./access/household";
+import type { ModuleKey } from "./access/modules";
+import { can, type AppPermission, type HouseholdPermission } from "./access/permissions";
 import { ActionError } from "./action-error";
 import { getCurrentUser, type CurrentUser } from "./auth/session";
 import { connectDb } from "./db/connection";
@@ -11,6 +12,8 @@ import { withinLimit } from "./rate-limit";
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
 type Limit = { name: string; max: number; windowSeconds: number };
+
+export const MAINTENANCE_MESSAGE = "This part of PetOS is under maintenance, so changes can't be saved right now.";
 
 async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -61,7 +64,8 @@ async function loggedInUser(allowTemporaryPassword = false) {
 /** For logged-in people, optionally with an application permission. */
 export function userAction<S extends z.ZodType, T>(options: {
   schema: S;
-  permission?: AppPermission;
+  /** An application permission, or SUPER_ADMIN for what only a super admin may ever do. */
+  permission?: AppPermission | "SUPER_ADMIN";
   limit?: Limit;
   allowTemporaryPassword?: boolean;
   handler: (user: CurrentUser, input: z.output<S>) => Promise<T>;
@@ -69,7 +73,10 @@ export function userAction<S extends z.ZodType, T>(options: {
   return (input: z.input<S>) =>
     run(async () => {
       const user = await loggedInUser(options.allowTemporaryPassword);
-      if (options.permission && !can(user, options.permission)) {
+      const { permission } = options;
+      const allowed =
+        !permission || (permission === "SUPER_ADMIN" ? user.appRole === "SUPER_ADMIN" : can(user, permission));
+      if (!allowed) {
         throw new ActionError("You don't have permission to do that.");
       }
       await enforce(options.limit, user.id);
@@ -80,8 +87,10 @@ export function userAction<S extends z.ZodType, T>(options: {
 /**
  * For everything inside a household. Membership and role are read from the database every time,
  * so the household id sent by the browser is only a claim. `permission: null` means any member.
+ * `module: null` is only for the household itself (members, settings), which can't be turned off.
  */
 export function householdAction<S extends z.ZodType, T>(options: {
+  module: ModuleKey | null;
   schema: S;
   permission: HouseholdPermission | null;
   limit?: Limit;
@@ -92,7 +101,12 @@ export function householdAction<S extends z.ZodType, T>(options: {
       const user = await loggedInUser();
       const context = await findHousehold(user, householdId);
       if (!context) throw new ActionError("You no longer have access to this household.");
-      if (options.permission && !roleCan(context.role, options.permission)) {
+      if (options.module) {
+        const access = moduleAccessIn(context, options.module);
+        if (access === "hidden") throw new ActionError("This part of PetOS isn't available.");
+        if (access === "maintenance") throw new ActionError(MAINTENANCE_MESSAGE);
+      }
+      if (options.permission && !hasPermission(context, options.permission)) {
         throw new ActionError("You don't have permission to do that.");
       }
       await enforce(options.limit, user.id);

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import type { Types } from "mongoose";
-import { can, type AppRole } from "@/server/access/permissions";
+import { can, type AppPermission, type AppRole } from "@/server/access/permissions";
 import { ActionError } from "@/server/action-error";
 import { audit } from "@/server/audit";
 import { getAuth } from "@/server/auth";
@@ -12,7 +12,7 @@ const TEMPORARY_PASSWORD_HOURS = 24;
 // No 0/O or 1/I/L, because these passwords get read aloud and typed by hand.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-type Actor = { id: string; appRole: AppRole };
+type Actor = { id: string; appRole: AppRole; permissions: AppPermission[] };
 
 export function generateTemporaryPassword() {
   const group = () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");

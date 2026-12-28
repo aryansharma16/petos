@@ -1,34 +1,52 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useId, useState, type ComponentProps } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-type FieldProps = ComponentProps<"input"> & { label: string; error?: string; hint?: string };
+type Labels = { label: string; error?: string; hint?: string };
 
-/** A labelled input. Text is 16px on phones, because iOS zooms in on anything smaller. */
-export function Field({ label, error, hint, type = "text", className, ...props }: FieldProps) {
-  const id = useId();
-  const [shown, setShown] = useState(false);
-  const isPassword = type === "password";
+/** Text is 16px on phones, because iOS zooms in on anything smaller. */
+const controlClass =
+  "h-11 w-full rounded-md border border-outline bg-card px-3 text-base aria-invalid:border-destructive md:text-body-md";
+
+function Labelled({ id, label, error, hint, children }: Labels & { id: string; children: ReactNode }) {
   const note = error ?? hint;
-
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className="text-label-lg">
         {label}
       </label>
+      {children}
+      {note && (
+        <p id={`${id}-note`} className={cn("text-body-sm", error ? "text-destructive" : "text-muted-foreground")}>
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const describe = (id: string, { error, hint }: Labels) => ({
+  id,
+  "aria-invalid": Boolean(error),
+  "aria-describedby": (error ?? hint) ? `${id}-note` : undefined,
+});
+
+/** A labelled input. */
+export function Field({ label, error, hint, type = "text", className, ...props }: ComponentProps<"input"> & Labels) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  const isPassword = type === "password";
+  const labels = { label, error, hint };
+
+  return (
+    <Labelled id={id} {...labels}>
       <div className="relative">
         <input
-          id={id}
+          {...describe(id, labels)}
           type={isPassword && shown ? "text" : type}
-          aria-invalid={Boolean(error)}
-          aria-describedby={note ? `${id}-note` : undefined}
-          className={cn(
-            "h-11 w-full rounded-md border border-outline bg-card px-3 text-base aria-invalid:border-destructive md:text-body-md",
-            isPassword && "pr-12",
-            className,
-          )}
+          className={cn(controlClass, isPassword && "pr-12", className)}
           {...props}
         />
         {isPassword && (
@@ -42,11 +60,17 @@ export function Field({ label, error, hint, type = "text", className, ...props }
           </button>
         )}
       </div>
-      {note && (
-        <p id={`${id}-note`} className={cn("text-body-sm", error ? "text-destructive" : "text-muted-foreground")}>
-          {note}
-        </p>
-      )}
-    </div>
+    </Labelled>
+  );
+}
+
+/** A labelled dropdown. Pass `<option>` elements as children. */
+export function SelectField({ label, error, hint, className, ...props }: ComponentProps<"select"> & Labels) {
+  const id = useId();
+  const labels = { label, error, hint };
+  return (
+    <Labelled id={id} {...labels}>
+      <select {...describe(id, labels)} className={cn(controlClass, "cursor-pointer", className)} {...props} />
+    </Labelled>
   );
 }

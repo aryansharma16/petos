@@ -54,3 +54,4 @@ export const updateMemberSchema = memberAccessSchema.extend({ memberId: objectId
 export const memberIdSchema = z.object({ memberId: objectIdSchema });
 export const invitationIdSchema = z.object({ invitationId: objectIdSchema });
 export const tokenSchema = z.object({ token: z.string().max(100) });
+export const deleteHouseholdSchema = z.object({ confirmName: z.string().max(100) });

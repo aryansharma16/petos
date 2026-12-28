@@ -70,11 +70,11 @@ describe("creating a household", () => {
     const again = await actions.createHousehold(form);
     const ids = new Set([...results, again].map((result) => data(result).id));
     expect(ids.size).toBe(1);
-    expect(await households.listHouseholds(user.id)).toEqual([{ id: [...ids][0], name: details.name, role: "OWNER" }]);
+    expect(await households.listHouseholds(user)).toMatchObject([{ id: [...ids][0], name: details.name, role: "OWNER", suspended: false }]);
     expect(await HouseholdModel.countDocuments({ createdBy: user.id })).toBe(1);
 
     data(await actions.createHousehold({ ...form, requestId: randomUUID() }));
-    expect(await households.listHouseholds(user.id)).toHaveLength(2);
+    expect(await households.listHouseholds(user)).toHaveLength(2);
   });
 
   it("leaves nothing behind when it fails half-way", async () => {
@@ -213,7 +213,7 @@ describe("who can do what", () => {
     await HouseholdMemberModel.updateOne({ householdId: id, _id: sitter.memberId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     actAs(sitter);
     expect((await all()).every((r) => !r.ok)).toBe(true);
-    expect(await households.listHouseholds(sitter.id)).toEqual([]);
+    expect(await households.listHouseholds(sitter)).toEqual([]);
     expect(await findHousehold({ ...sitter, name: "", mustChangePassword: false }, id)).toBeNull();
   });
 

@@ -27,5 +27,5 @@ export function dateIn(instant: Date, timeZone: string) {
 }
 
 export function formatDate(date: string) {
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date));
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date));
 }

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { RegisterForm } from "@/modules/accounts/components/register-form";
+import { LinkWithNext } from "../link-with-next";
 import { LeaveIfLoggedIn } from "../leave-if-logged-in";
+import { RegistrationNotice } from "./registration-notice";
 
 export const metadata: Metadata = { title: "Create your account" };
 
@@ -17,9 +18,14 @@ export default function RegisterPage() {
         <p className="mt-1 text-muted-foreground">Keep every pet’s care in one place.</p>
       </div>
       <Suspense>
+        <RegistrationNotice />
+      </Suspense>
+      <Suspense>
         <RegisterForm />
       </Suspense>
-      <Link href="/login" className="py-2 text-label-lg text-primary hover:underline">I already have an account</Link>
+      <Suspense>
+        <LinkWithNext href="/login">I already have an account</LinkWithNext>
+      </Suspense>
     </div>
   );
 }

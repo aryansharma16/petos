@@ -1,30 +1,63 @@
 import { Bird, Cat, Check, Dog, Fish, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { householdPath } from "@/components/layout/navigation";
 import { Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
+import { flagOnIn, moduleAccessIn } from "@/server/access/household";
+import { requireHousehold } from "@/server/access/require-household";
 import { meals, pets, reminders, stats } from "./sample-data";
 
 export const metadata: Metadata = { title: "Overview" };
 
 const petIcons = { dog: Dog, cat: Cat, bird: Bird, fish: Fish };
 
-export default function OverviewPage() {
+type Props = PageProps<"/h/[householdId]/overview">;
+
+export default function OverviewPage({ params }: Props) {
+  return (
+    <Suspense>
+      <Overview params={params} />
+    </Suspense>
+  );
+}
+
+async function Overview({ params }: Pick<Props, "params">) {
+  const context = await requireHousehold((await params).householdId);
+  const { household } = context;
+  const canAddPet = moduleAccessIn(context, "pets") === "open";
+  if (!flagOnIn(context, "overview.sampleData")) {
+    return (
+      <Page title="Overview">
+        <Card className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <h2 className="font-headline text-headline-sm">Welcome to {household.name}</h2>
+          <p className="max-w-md text-muted-foreground">
+            Your overview fills in as pets, meals and reminders are added. Meanwhile you can invite your family.
+          </p>
+          <Button asChild variant="outline">
+            <Link href={householdPath(household.id, "members")}>Family members</Link>
+          </Button>
+        </Card>
+      </Page>
+    );
+  }
   return (
     <Page
       title="Overview"
       detail={<Badge tone="beta">Sample data</Badge>}
       actions={
-        <Button asChild className="hidden md:inline-flex">
-          <Link href={householdPath("pets")}>
-            <Plus aria-hidden />
-            Add New Pet
-          </Link>
-        </Button>
+        canAddPet && (
+          <Button asChild className="hidden md:inline-flex">
+            <Link href={householdPath(household.id, "pets")}>
+              <Plus aria-hidden />
+              Add New Pet
+            </Link>
+          </Button>
+        )
       }
     >
       <section aria-label="Household summary" className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
@@ -40,9 +73,11 @@ export default function OverviewPage() {
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="font-headline text-headline-sm">Your pets</h2>
-          <Link href={householdPath("pets")} className="py-2 text-label-lg text-primary hover:underline">
-            View all
-          </Link>
+          {canAddPet && (
+            <Link href={householdPath(household.id, "pets")} className="py-2 text-label-lg text-primary hover:underline">
+              View all
+            </Link>
+          )}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
           {pets.map((pet) => {

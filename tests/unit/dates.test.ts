@@ -20,5 +20,5 @@ describe("endOfDay", () => {
 });
 
 it("shows a plain date as that same date", () => {
-  expect(formatDate("2026-01-05")).toBe("Jan 5, 2026");
+  expect(formatDate("2026-01-05")).toBe("5 Jan 2026");
 });

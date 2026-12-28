@@ -1,15 +1,17 @@
 import type { Page } from "@playwright/test";
 import { expect, fill, test } from "./fixtures";
 
-// Every test here starts logged in.
-test.beforeEach(async ({ user }) => void user);
+// Every test here starts logged in, with a household.
+test.beforeEach(async ({ home }) => void home);
 
 const css = (page: Page, name: string) =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 
-const pages = ["/h/demo/overview", "/h/demo/pets", "/account", "/account/appearance", "/change-password"];
+const householdPages = ["/overview", "/members", "/settings"];
+const otherPages = ["/account", "/account/appearance", "/change-password", "/onboarding", "/invite/unknown"];
 
-test("pages load cleanly without sideways scrolling, in light and dark", async ({ page }) => {
+test("pages load cleanly without sideways scrolling, in light and dark", async ({ page, home }) => {
+  const pages = [...householdPages.map((path) => home + path), ...otherPages];
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
@@ -27,21 +29,32 @@ test("pages load cleanly without sideways scrolling, in light and dark", async (
   expect(errors).toEqual([]);
 });
 
-test("shows the navigation that fits the screen", async ({ page }, info) => {
-  await page.goto("/h/demo/overview");
+test("shows the navigation that fits the screen", async ({ page, home }, info) => {
+  await page.goto(`${home}/overview`);
   const phone = info.project.name === "phone";
   await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible({ visible: phone });
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ visible: !phone });
 
   if (phone) {
     await page.getByRole("button", { name: "More" }).click();
-    await page.getByRole("dialog").getByRole("link", { name: "Expenses" }).click();
+    await page.getByRole("dialog").getByRole("link", { name: "Family Members" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
   } else {
-    await page.getByRole("link", { name: "Expenses" }).click();
+    await page.getByRole("link", { name: "Family Members" }).click();
   }
-  await expect(page).toHaveURL(/\/h\/demo\/expenses$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Expenses" })).toBeVisible();
+  await expect(page).toHaveURL(`${home}/members`);
+  await expect(page.getByRole("heading", { level: 1, name: "Family members" })).toBeVisible();
+});
+
+test("modules still being built are hidden from ordinary users, menus and addresses alike", async ({ page, home }) => {
+  await page.goto(`${home}/overview`);
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Expenses" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Admin panel" })).toHaveCount(0);
+  await page.goto(`${home}/expenses`);
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 });
 
 test("a custom color applies at once and is there before the first paint after reload", async ({ page }) => {
@@ -81,9 +94,9 @@ test("the color picker stays open while dragging, and its code follows", async (
   expect(await before!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test("touch screens get targets of at least 44px", async ({ page }, info) => {
+test("touch screens get targets of at least 44px", async ({ page, home }, info) => {
   test.skip(info.project.name === "desktop", "mouse layout");
-  await page.goto("/h/demo/overview");
+  await page.goto(`${home}/overview`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const small = await page.locator("nav a:visible, nav button:visible, header a:visible, header button:visible").evaluateAll((elements) =>
     elements

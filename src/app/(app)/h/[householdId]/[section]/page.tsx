@@ -1,14 +1,11 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { HOUSEHOLD_NAV, MAIN_NAV, PREVIEW_HOUSEHOLD } from "@/components/layout/navigation";
+import { MAIN_NAV } from "@/components/layout/navigation";
 import { Page } from "@/components/layout/page";
 import { Card } from "@/components/ui/card";
+import { requireHousehold } from "@/server/access/require-household";
 
-const sections = [...MAIN_NAV, ...HOUSEHOLD_NAV].filter((item) => item.slug !== "overview");
-
-export function generateStaticParams() {
-  return sections.map(({ slug }) => ({ householdId: PREVIEW_HOUSEHOLD.id, section: slug }));
-}
+const sections = MAIN_NAV.filter((item) => item.module !== null);
 
 type Props = PageProps<"/h/[householdId]/[section]">;
 
@@ -22,9 +19,12 @@ export default function SectionPage({ params }: Props) {
 }
 
 async function Section({ params }: Pick<Props, "params">) {
-  const { section } = await params;
+  const { householdId, section } = await params;
   const item = sections.find(({ slug }) => slug === section);
+  // Checking the household first means outsiders learn nothing, not even which sections exist.
+  await requireHousehold(householdId);
   if (!item) notFound();
+  await requireHousehold(householdId, item.module);
 
   return (
     <Page title={item.label}>

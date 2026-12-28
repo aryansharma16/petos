@@ -1,16 +1,23 @@
-import { Palette, PawPrint } from "lucide-react";
-import { Suspense } from "react";
-import { householdPath, HomeIcon, HOUSEHOLD_NAV, MAIN_NAV, PREVIEW_HOUSEHOLD } from "./navigation";
+"use client";
+
+import { Palette, PawPrint, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import { useHouseholds } from "@/modules/households/components/household-provider";
+import { HouseholdSwitcher } from "./household-switcher";
+import { householdPath, HOUSEHOLD_NAV, MAIN_NAV, visibleItems } from "./navigation";
 import { NavLink } from "./nav-link";
-import { SidebarUser } from "./sidebar-user";
+import { CountBadge, itemClass, SidebarFrame } from "./sidebar-parts";
 
-const itemClass =
-  "flex h-9 items-center justify-center gap-2.5 rounded-md text-label-lg text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary-tint aria-[current=page]:text-primary-tint-foreground lg:h-8 pointer-coarse:h-11 lg:justify-start lg:px-2.5 [&_svg]:size-4.5 [&_svg]:shrink-0";
 
-/** Icon rail on tablets, full sidebar on desktops, hidden on phones. */
-export function Sidebar() {
+
+/**
+ * Icon rail on tablets, full sidebar on desktops, hidden on phones.
+ * `adminBadge` is null for people who can't open the admin panel.
+ */
+export function Sidebar({ user, adminBadge }: { user: ReactNode; adminBadge: number | null }) {
+  const { current } = useHouseholds();
   return (
-    <aside className="sticky top-0 hidden h-dvh w-16 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r bg-sidebar p-2 md:flex lg:w-60 lg:p-4">
+    <SidebarFrame>
       <div className="flex flex-col gap-5">
         <div className="flex items-center justify-center gap-2.5 lg:justify-start lg:px-2">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -19,8 +26,8 @@ export function Sidebar() {
           <span className="hidden font-headline text-headline-sm lg:block">PetOS</span>
         </div>
         <nav aria-label="Main navigation" className="flex flex-col gap-0.5">
-          {MAIN_NAV.map((item) => (
-            <SidebarLink key={item.slug} href={householdPath(item.slug)} label={item.label}>
+          {current && visibleItems(MAIN_NAV, current).map((item) => (
+            <SidebarLink key={item.slug} href={householdPath(current.id, item.slug)} label={item.label}>
               <item.icon aria-hidden />
             </SidebarLink>
           ))}
@@ -28,46 +35,36 @@ export function Sidebar() {
       </div>
 
       <div className="flex flex-col gap-2 border-t pt-4">
-        <div
-          title={PREVIEW_HOUSEHOLD.name}
-          className="flex items-center justify-center gap-2 rounded-md border bg-card px-2.5 py-2 lg:justify-start"
-        >
-          <HomeIcon className="size-4 shrink-0 text-primary" aria-hidden />
-          <span className="hidden truncate text-label-md lg:block">{PREVIEW_HOUSEHOLD.name}</span>
-        </div>
+        <HouseholdSwitcher />
         <nav aria-label="Account and household" className="flex flex-col gap-0.5">
-          {HOUSEHOLD_NAV.map((item) => (
-            <SidebarLink key={item.slug} href={householdPath(item.slug)} label={item.label}>
+          {current && visibleItems(HOUSEHOLD_NAV, current).map((item) => (
+            <SidebarLink key={item.slug} href={householdPath(current.id, item.slug)} label={item.label}>
               <item.icon aria-hidden />
             </SidebarLink>
           ))}
           <SidebarLink href="/account/appearance" label="Appearance">
             <Palette aria-hidden />
           </SidebarLink>
+          {adminBadge !== null && (
+            <SidebarLink href="/admin" label="Admin panel">
+              <ShieldCheck aria-hidden />
+              <CountBadge count={adminBadge} className="absolute -top-1 -right-1 lg:static lg:ml-auto" />
+            </SidebarLink>
+          )}
         </nav>
-        <div className="min-h-11 border-t pt-2">
-          <Suspense>
-            <SidebarUser />
-          </Suspense>
-        </div>
+        <div className="min-h-11 border-t pt-2">{user}</div>
       </div>
-    </aside>
+    </SidebarFrame>
   );
 }
 
-function SidebarLink({
-  href,
-  label,
-  children,
-}: {
-  href: string;
-  label: string;
-  children: React.ReactNode;
-}) {
+function SidebarLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
+  const [icon, ...rest] = Array.isArray(children) ? children : [children];
   return (
     <NavLink href={href} title={label} className={itemClass}>
-      {children}
+      {icon}
       <span className="sr-only truncate lg:not-sr-only">{label}</span>
+      {rest}
     </NavLink>
   );
 }

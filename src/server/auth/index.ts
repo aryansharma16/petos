@@ -2,6 +2,8 @@ import "server-only";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
+import { InvitationModel } from "@/modules/households/models";
+import { getConfig } from "@/server/access/config";
 import type { AppRole } from "@/server/access/permissions";
 import { connectDb } from "@/server/db/connection";
 import { getEnv } from "@/server/env";
@@ -66,7 +68,9 @@ async function createAuth() {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
+          before: async (user, context) => {
+            // Only sign-ups from the register page. The setup command creates accounts without a request.
+            if (context?.path === "/sign-up/email") await checkRegistrationOpen(String(user.email));
             const name = nameSchema.safeParse(user.name);
             if (!name.success) {
               throw new APIError("BAD_REQUEST", { message: name.error.issues[0].message });
@@ -102,6 +106,25 @@ async function createAuth() {
       },
     },
   });
+}
+
+/** The registration switch in the admin panel. */
+async function checkRegistrationOpen(email: string) {
+  const { registration } = await getConfig();
+  if (registration === "OPEN") return;
+  const invited =
+    registration === "INVITE_ONLY" &&
+    (await InvitationModel.exists({ email: email.toLowerCase(), status: "PENDING", expiresAt: { $gt: new Date() } })
+      .setOptions({ acrossHouseholds: true }));
+  if (!invited) {
+    throw new APIError("FORBIDDEN", {
+      code: "REGISTRATION_CLOSED",
+      message:
+        registration === "INVITE_ONLY"
+          ? "New accounts need an invitation. Use the email address your invitation was sent to."
+          : "New accounts can't be created right now.",
+    });
+  }
 }
 
 let auth: ReturnType<typeof createAuth> | undefined;

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
-import { CUSTOM_THEME, DEFAULT_APPEARANCE, hexColor } from "@/theme/appearance";
+import { CUSTOM_THEME, DEFAULT_APPEARANCE, hexColor, publishedThemeId } from "@/theme/appearance";
 import { PRESETS } from "@/theme/presets";
 import type { Seeds } from "@/theme/tokens";
 import { setAppearance, useAppearance } from "@/theme/use-appearance";
@@ -26,8 +26,15 @@ const seedFields = [
 const choiceClass =
   "cursor-pointer rounded-md border bg-card transition-colors duration-150 hover:bg-accent aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary";
 
-export function AppearanceForm() {
+type Choice = { id: string; name: string; seeds: Seeds };
+
+/** `published` are the themes admins published, next to the built-in presets. */
+export function AppearanceForm({ published = [] }: { published?: Choice[] }) {
   const { mode, theme, seeds } = useAppearance();
+  const choices: Choice[] = [
+    ...PRESETS,
+    ...published.map((choice) => ({ ...choice, id: publishedThemeId(choice.id) })),
+  ];
   const setSeed = (key: keyof Seeds, value: string) =>
     setAppearance({ theme: CUSTOM_THEME, seeds: { ...seeds, [key]: value } });
 
@@ -56,7 +63,7 @@ export function AppearanceForm() {
         <Card className="p-5">
           <h2 className="text-title-lg">Theme</h2>
           <div role="radiogroup" aria-label="Theme" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {PRESETS.map((preset) => (
+            {choices.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -66,12 +73,12 @@ export function AppearanceForm() {
                 className={cn(choiceClass, "p-3 text-left")}
               >
                 <span className="flex h-8 overflow-hidden rounded-sm" aria-hidden>
-                  {Object.values(preset.seeds).map((color) => (
-                    <span key={color} className="flex-1" style={{ background: color }} />
+                  {Object.values(preset.seeds).map((color, index) => (
+                    <span key={index} className="flex-1" style={{ background: color }} />
                   ))}
                 </span>
                 <span className="mt-2 flex min-h-5 items-center justify-between gap-1 text-label-lg">
-                  {preset.name}
+                  <span className="truncate">{preset.name}</span>
                   {theme === preset.id && <Check className="size-4 text-primary" aria-hidden />}
                 </span>
               </button>

@@ -1,41 +1,65 @@
 import "server-only";
-import { Schema, type ClientSession, type Types } from "mongoose";
+import { Schema, Types, type ClientSession } from "mongoose";
 import { defineModel } from "./db/model";
 
 const KEEP_DAYS = 180;
 
-export type AuditAction =
-  | "user.temporaryPasswordIssued"
-  | "user.passwordRequestDismissed"
-  | "user.passwordChanged"
-  | "user.superAdminCreated"
-  | "household.created"
-  | "household.updated"
-  | "household.ownershipTransferred"
-  | "invitation.created"
-  | "invitation.revoked"
-  | "member.joined"
-  | "member.updated"
-  | "member.removed"
-  | "member.left";
+export const AUDIT_ACTIONS = {
+  "user.temporaryPasswordIssued": "Issued a temporary password",
+  "user.passwordRequestDismissed": "Dismissed a password request",
+  "user.passwordChanged": "Changed their password",
+  "user.superAdminCreated": "Super admin set up by the setup command",
+  "user.suspended": "Suspended an account",
+  "user.restored": "Restored an account",
+  "user.roleChanged": "Changed an account's role",
+  "household.created": "Created a household",
+  "household.updated": "Changed household details",
+  "household.ownershipTransferred": "Handed over a household",
+  "household.suspended": "Suspended a household",
+  "household.restored": "Restored a household",
+  "household.deleted": "Deleted a household",
+  "invitation.created": "Created an invitation",
+  "invitation.revoked": "Cancelled an invitation",
+  "member.joined": "Joined a household",
+  "member.updated": "Changed a member's access",
+  "member.removed": "Removed a member",
+  "member.left": "Left a household",
+  "module.updated": "Changed a module",
+  "flag.updated": "Changed a feature flag",
+  "permissions.updated": "Changed role permissions",
+  "theme.published": "Published a theme",
+  "theme.removed": "Removed a theme",
+  "settings.updated": "Changed platform settings",
+} as const;
+
+export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
 type AuditLog = {
+  _id: Types.ObjectId;
   /** Null when a script did it. */
   actorId: Types.ObjectId | null;
   action: AuditAction;
-  targetId: Types.ObjectId;
+  /** A person, household, invitation or theme. */
+  targetId?: Types.ObjectId;
+  /** A setting without an id, such as a module key. */
+  targetKey?: string;
   /** Set when it happened inside a household. */
   householdId?: Types.ObjectId;
+  /** Short facts such as the old and new state. Never secrets. */
+  details?: Record<string, string>;
   createdAt: Date;
 };
 
 const schema = new Schema<AuditLog>({
   actorId: { type: Schema.Types.ObjectId, default: null },
   action: { type: String, required: true },
-  targetId: { type: Schema.Types.ObjectId, required: true },
+  targetId: Schema.Types.ObjectId,
+  targetKey: String,
   householdId: Schema.Types.ObjectId,
+  details: { type: Map, of: String },
   createdAt: { type: Date, default: Date.now, expires: KEEP_DAYS * 24 * 60 * 60 },
 });
+schema.index({ action: 1, createdAt: -1 });
 
 export const AuditLogModel = defineModel("AuditLog", schema, "auditlogs");
 
@@ -43,8 +67,14 @@ export const AuditLogModel = defineModel("AuditLog", schema, "auditlogs");
 export async function audit(
   action: AuditAction,
   actorId: Types.ObjectId | string | null,
-  targetId: Types.ObjectId | string,
-  { householdId, session }: { householdId?: Types.ObjectId | string; session?: ClientSession } = {},
+  target: Types.ObjectId | string,
+  {
+    householdId,
+    session,
+    details,
+  }: { householdId?: Types.ObjectId | string; session?: ClientSession; details?: Record<string, string> } = {},
 ) {
-  await AuditLogModel.create([{ action, actorId, targetId, householdId }], { session });
+  const isId = target instanceof Types.ObjectId || /^[0-9a-f]{24}$/i.test(target);
+  const where = isId ? { targetId: target } : { targetKey: target };
+  await AuditLogModel.create([{ action, actorId, ...where, householdId, details }], { session });
 }

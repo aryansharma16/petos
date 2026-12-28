@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Browser } from "@playwright/test";
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from "./config";
-import { expect, field, fill, logIn, PASSWORD, randomIp, test } from "./fixtures";
+import { expect, field, fill, logIn, newDevice, PASSWORD, test } from "./fixtures";
 
 const heading = (name: string) => ({ level: 1, name, exact: true }) as const;
 
@@ -17,7 +17,7 @@ test("logged-out visitors are sent to log in, then on to where they were going",
   await fill(field(page, "Email"), email);
   await fill(field(page, "Password"), PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", heading("Overview"))).toBeVisible();
+  await expect(page.getByRole("heading", heading("Set up your household"))).toBeVisible();
 
   await page.goto("/account");
   await page.getByRole("button", { name: "Log out" }).click();
@@ -51,7 +51,8 @@ test("ordinary users can't open the password requests page", async ({ page, user
   await expect(page.getByRole("heading", heading("Page not found"))).toBeVisible();
 });
 
-test("the theme follows the account to another device", async ({ page, user, browser }) => {
+test("the theme follows the account to another device", async ({ page, user, home, browser }) => {
+  void home;
   await page.goto("/account/appearance");
   const saved = page.waitForResponse((response) => response.request().method() === "POST");
   await fill(field(page, "Primary color code"), "#123456");
@@ -76,7 +77,7 @@ test("changing your name updates the page", async ({ page, user }) => {
   await expect(field(page, "Name")).toHaveValue("Claire M");
 });
 
-test("forgotten password, from request to a new password", async ({ page, user, browser }) => {
+test("forgotten password, from request to a new password", async ({ page, user, home, browser }) => {
   // The person asks for help on a device where they aren't logged in.
   const visitor = await newDevice(browser);
   await visitor.goto("/forgot-password");
@@ -103,7 +104,7 @@ test("forgotten password, from request to a new password", async ({ page, user, 
   await expect(page).toHaveURL(/\/login/);
   await logIn(visitor, user.email, temporary);
   await expect(visitor.getByRole("heading", heading("Change password"))).toBeVisible();
-  await visitor.goto("/h/demo/overview");
+  await visitor.goto(`${home}/overview`);
   await expect(visitor.getByRole("heading", heading("Change password"))).toBeVisible();
 
   await fill(field(visitor, "Temporary password"), temporary);
@@ -115,11 +116,6 @@ test("forgotten password, from request to a new password", async ({ page, user, 
   await expect(visitor.getByRole("heading", heading("Overview"))).toBeVisible();
   await Promise.all([visitor.context().close(), admin.context().close()]);
 });
-
-async function newDevice(browser: Browser) {
-  const context = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
-  return context.newPage();
-}
 
 async function adminPage(browser: Browser) {
   const page = await newDevice(browser);

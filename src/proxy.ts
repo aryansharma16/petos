@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC = new Set(["/login", "/register", "/forgot-password"]);
+const isPublic = (pathname: string) => PUBLIC.has(pathname) || pathname.startsWith("/invite/");
 
 /**
  * Sends visitors without a session cookie to the login page. This is only a convenience:
@@ -9,7 +10,7 @@ const PUBLIC = new Set(["/login", "/register", "/forgot-password"]);
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (PUBLIC.has(pathname) || getSessionCookie(request)) return NextResponse.next();
+  if (isPublic(pathname) || getSessionCookie(request)) return NextResponse.next();
   const login = new URL("/login", request.url);
   if (pathname !== "/") login.searchParams.set("next", pathname + search);
   return NextResponse.redirect(login);

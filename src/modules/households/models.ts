@@ -16,8 +16,12 @@ type Household = {
   createdBy: Types.ObjectId;
   /** Made once per form, so sending the same form twice creates one household. */
   requestId: string;
+  /** Set by platform admins. Members of a suspended household can't open it. Missing means active. */
+  status: HouseholdStatus;
   createdAt: Date;
 };
+
+export type HouseholdStatus = "ACTIVE" | "SUSPENDED";
 
 const householdSchema = new Schema<Household>(
   {
@@ -25,6 +29,7 @@ const householdSchema = new Schema<Household>(
     type: { type: String, enum: HOUSEHOLD_TYPES, required: true },
     timezone: { type: String, required: true },
     currency: { type: String, required: true },
+    status: { type: String, enum: ["ACTIVE", "SUSPENDED"], default: "ACTIVE" },
     createdBy: { type: Schema.Types.ObjectId, required: true },
     requestId: { type: String, required: true },
   },
