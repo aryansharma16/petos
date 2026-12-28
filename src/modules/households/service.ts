@@ -5,15 +5,23 @@ import type { z } from "zod";
 import { dateIn, endOfDay } from "@/lib/dates";
 import { UserModel } from "@/modules/accounts/models";
 import { getConfig } from "@/server/access/config";
-import { hasPermission, notSuspended, stillActive, type HouseholdContext } from "@/server/access/household";
+import { hasPermission, notSuspended, petScopeOf, stillActive, type HouseholdContext } from "@/server/access/household";
 import type { ModuleKey } from "@/server/access/modules";
 import { householdPermissionsOf, type AppRole, type HouseholdRole } from "@/server/access/permissions";
 import { visibleModules, type ModuleAccess } from "@/server/access/resolve";
 import { ActionError } from "@/server/action-error";
 import { audit } from "@/server/audit";
 import { inTransaction } from "@/server/db/connection";
+import { checkChoices, deleteAllIn, namesOf } from "@/modules/pets/service";
 import { HouseholdMemberModel, HouseholdModel, InvitationModel } from "./models";
-import type { createHouseholdSchema, householdSchema, inviteSchema, updateMemberSchema } from "./schema";
+import {
+  limitsPets,
+  type createHouseholdSchema,
+  type householdSchema,
+  type inviteSchema,
+  type PetScopeChoice,
+  type updateMemberSchema,
+} from "./schema";
 
 const INVITE_DAYS = 7;
 
@@ -27,6 +35,8 @@ export type HouseholdSummary = {
   suspended: boolean;
   /** The modules this person sees in this household's menus. */
   modules: Partial<Record<ModuleKey, Exclude<ModuleAccess, "hidden">>>;
+  /** Whether "Add a pet" makes sense for this person here. */
+  canAddPets: boolean;
 };
 
 // Households
@@ -37,17 +47,19 @@ export async function listHouseholds(user: { id: string; appRole: AppRole }): Pr
     HouseholdMemberModel.find({ userId: user.id, ...stillActive() }).setOptions({ acrossHouseholds: true }).lean(),
     getConfig(),
   ]);
-  const roles = new Map(memberships.map((member) => [String(member.householdId), member.role]));
-  const households = await HouseholdModel.find({ _id: { $in: [...roles.keys()] } }).lean();
+  const byHousehold = new Map(memberships.map((member) => [String(member.householdId), member]));
+  const households = await HouseholdModel.find({ _id: { $in: [...byHousehold.keys()] } }).lean();
   return households
     .map(({ _id, name, status }) => {
       const id = String(_id);
+      const member = byHousehold.get(id)!;
       return {
         id,
         name,
-        role: roles.get(id)!,
+        role: member.role,
         suspended: status === "SUSPENDED",
         modules: visibleModules(config, { user, householdId: id }),
+        canAddPets: householdPermissionsOf(member.role, config.roles).includes("pets.edit") && petScopeOf(member).all,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -61,6 +73,7 @@ export async function deleteHousehold({ user, household }: HouseholdContext, con
   if (confirmName.trim() !== household.name) throw new ActionError("Type the household's name exactly to confirm.");
   const householdId = household.id;
   await inTransaction(async (session) => {
+    await deleteAllIn(householdId, session);
     await InvitationModel.deleteMany({ householdId }, { session });
     await HouseholdMemberModel.deleteMany({ householdId }, { session });
     const { deletedCount } = await HouseholdModel.deleteOne({ _id: householdId }, { session });
@@ -107,29 +120,68 @@ export async function listMembers(context: HouseholdContext) {
   const users = await UserModel.find({ _id: { $in: members.map((member) => member.userId) } }).lean();
   const byId = new Map(users.map((person) => [String(person._id), person]));
   const now = new Date();
-  return members.map((member) => {
-    const person = byId.get(String(member.userId));
-    return {
-      id: String(member._id),
-      name: person?.name ?? "Deleted account",
-      email: showEmails ? (person?.email ?? null) : null,
-      role: member.role,
-      isYou: String(member.userId) === user.id,
-      accessEndsOn: lastDay(member.expiresAt, household.timezone),
-      hasEnded: member.expiresAt !== null && member.expiresAt <= now,
-    };
-  });
+  return Promise.all(
+    members.map(async (member) => {
+      const person = byId.get(String(member.userId));
+      return {
+        id: String(member._id),
+        name: person?.name ?? "Deleted account",
+        email: showEmails ? (person?.email ?? null) : null,
+        role: member.role,
+        isYou: String(member.userId) === user.id,
+        accessEndsOn: lastDay(member.expiresAt, household.timezone),
+        hasEnded: member.expiresAt !== null && member.expiresAt <= now,
+        // Which pets someone sees is shown only to people who manage members.
+        petAccess: showEmails ? await petAccessOf(household.id, member) : null,
+      };
+    }),
+  );
+}
+
+type StoredScope = { role: HouseholdRole; petScope?: PetScopeChoice | null; petIds?: Types.ObjectId[]; groupIds?: Types.ObjectId[] };
+
+/** The stored choice, for the form, and the names of what it allows, for the list. */
+async function petAccessOf(householdId: string, stored: StoredScope) {
+  const petIds = (stored.petIds ?? []).map(String);
+  const groupIds = (stored.groupIds ?? []).map(String);
+  const limited = limitsPets({ role: stored.role, petScope: stored.petScope ?? "ALL" });
+  return {
+    petScope: limited ? ("SELECTED" as const) : ("ALL" as const),
+    petIds: limited ? petIds : [],
+    groupIds: limited ? groupIds : [],
+    names: limited ? await namesOf(householdId, { petIds, groupIds }) : null,
+  };
+}
+
+type ScopeInput = { role: HouseholdRole; petScope: PetScopeChoice; petIds: string[]; groupIds: string[] };
+
+/**
+ * What gets stored. Only caregivers and viewers can be limited, only to pets the person giving
+ * access sees, and someone who sees only some pets can't give access to all of them.
+ */
+async function chosenScope(context: HouseholdContext, input: ScopeInput) {
+  if (!limitsPets(input)) {
+    if (!context.petScope.all) {
+      throw new ActionError("You see only some of the pets, so choose a caregiver or viewer role and the pets they may see.");
+    }
+    return { petScope: "ALL" as const, petIds: [], groupIds: [] };
+  }
+  const petIds = [...new Set(input.petIds)];
+  const groupIds = [...new Set(input.groupIds)];
+  await checkChoices(context, petIds, groupIds);
+  return { petScope: "SELECTED" as const, petIds, groupIds };
 }
 
 export async function updateMember(context: HouseholdContext, input: z.output<typeof updateMemberSchema>) {
   const { user, household } = context;
   const expiresAt = accessEnd(input.accessEndsOn, household.timezone);
+  const scope = await chosenScope(context, input);
   await inTransaction(async (session) => {
     const member = await findManageable(context, input.memberId, session);
     // Checking the role again here covers someone becoming the owner in the meantime.
     const { matchedCount } = await HouseholdMemberModel.updateOne(
       { _id: member._id, householdId: household.id, role: { $ne: "OWNER" } },
-      { $set: { role: input.role, expiresAt } },
+      { $set: { role: input.role, expiresAt, ...scope } },
       { session },
     );
     if (!matchedCount) throw new ActionError("This person's role just changed. Reload the page.");
@@ -211,19 +263,23 @@ export async function listInvitations({ household }: HouseholdContext) {
     .sort({ createdAt: 1 })
     .lean();
   const now = new Date();
-  return invitations.map((invitation) => ({
-    id: String(invitation._id),
-    email: invitation.email,
-    role: invitation.role,
-    accessEndsOn: lastDay(invitation.accessExpiresAt, household.timezone),
-    expiresAt: invitation.expiresAt.toISOString(),
-    hasExpired: invitation.expiresAt <= now,
-  }));
+  return Promise.all(
+    invitations.map(async (invitation) => ({
+      id: String(invitation._id),
+      email: invitation.email,
+      role: invitation.role,
+      accessEndsOn: lastDay(invitation.accessExpiresAt, household.timezone),
+      expiresAt: invitation.expiresAt.toISOString(),
+      hasExpired: invitation.expiresAt <= now,
+      petNames: (await petAccessOf(household.id, invitation)).names,
+    })),
+  );
 }
 
 export async function inviteMember(context: HouseholdContext, input: z.output<typeof inviteSchema>) {
   const accessExpiresAt = accessEnd(input.accessEndsOn, context.household.timezone);
-  return issueInvitation(context, { email: input.email, role: input.role, accessExpiresAt });
+  const scope = await chosenScope(context, input);
+  return issueInvitation(context, { email: input.email, role: input.role, accessExpiresAt, ...scope });
 }
 
 /** Links can't be shown again, so "resending" makes a new one and the old one stops working. */
@@ -234,12 +290,25 @@ export async function renewInvitation(context: HouseholdContext, invitationId: s
     status: "PENDING",
   }).lean();
   if (!invitation) throw new ActionError("This invitation was already used or cancelled.");
+  // Someone who sees only some pets can't renew a link that gives more.
+  if (!context.petScope.all && !limitsPets({ role: invitation.role, petScope: invitation.petScope ?? "ALL" })) {
+    throw new ActionError("You see only some of the pets, so you can't renew this invitation.");
+  }
   return issueInvitation(context, invitation);
 }
 
 async function issueInvitation(
   { user, household }: HouseholdContext,
-  { email, role, accessExpiresAt }: { email: string; role: HouseholdRole; accessExpiresAt: Date | null },
+  {
+    email, role, accessExpiresAt, petScope = "ALL", petIds = [], groupIds = [],
+  }: {
+    email: string;
+    role: HouseholdRole;
+    accessExpiresAt: Date | null;
+    petScope?: PetScopeChoice;
+    petIds?: readonly (string | Types.ObjectId)[];
+    groupIds?: readonly (string | Types.ObjectId)[];
+  },
 ) {
   if (accessExpiresAt && accessExpiresAt <= new Date()) {
     throw new ActionError("The last day of access has passed. Invite them again with a new date.");
@@ -259,7 +328,7 @@ async function issueInvitation(
     );
     const [invitation] = await InvitationModel.create(
       [{
-        householdId, email, role, accessExpiresAt,
+        householdId, email, role, accessExpiresAt, petScope, petIds: [...petIds], groupIds: [...groupIds],
         tokenHash: hash(token),
         invitedBy: user.id,
         expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
@@ -320,7 +389,7 @@ export async function acceptInvitation(user: Person, token: string) {
     ).lean();
     if (!invitation) throw new ActionError("This invitation has expired or was already used. Ask for a new link.");
     if (invitation.email !== user.email) throw new ActionError("This invitation is for a different email address.");
-    const { householdId, role, accessExpiresAt } = invitation;
+    const { householdId, role, accessExpiresAt, petScope = "ALL", petIds = [], groupIds = [] } = invitation;
     if (accessExpiresAt && accessExpiresAt <= new Date()) {
       throw new ActionError("The access this invitation gave has already ended. Ask for a new link.");
     }
@@ -333,7 +402,7 @@ export async function acceptInvitation(user: Person, token: string) {
     // Someone whose access ended before still has a membership, which starts again here.
     await HouseholdMemberModel.updateOne(
       { householdId, userId: user.id },
-      { $set: { role, expiresAt: accessExpiresAt } },
+      { $set: { role, expiresAt: accessExpiresAt, petScope, petIds, groupIds } },
       { session, upsert: true },
     );
     await audit("member.joined", user.id, user.id, { householdId, session });

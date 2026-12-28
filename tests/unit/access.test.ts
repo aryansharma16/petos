@@ -67,9 +67,9 @@ describe("module states", () => {
   });
 
   it("starts unbuilt modules in development, and only declares modules that exist", () => {
-    expect(moduleAccess(DEFAULT_CONFIG, "pets", person())).toBe("hidden");
-    expect(moduleAccess(DEFAULT_CONFIG, "pets", person("DEVELOPER"))).toBe("open");
-    expect(visibleModules(DEFAULT_CONFIG, person())).toEqual({});
+    expect(moduleAccess(DEFAULT_CONFIG, "reminders", person())).toBe("hidden");
+    expect(moduleAccess(DEFAULT_CONFIG, "reminders", person("DEVELOPER"))).toBe("open");
+    expect(visibleModules(DEFAULT_CONFIG, person())).toEqual({ pets: "open", groups: "open" });
     for (const key of MODULE_KEYS) {
       for (const needed of MODULES[key].needs) expect(MODULE_KEYS).toContain(needed);
     }
@@ -131,7 +131,7 @@ describe("permissions", () => {
       "household:MEMBER": { grant: ["members.manage", "household.delete", "household.transfer"], revoke: [] },
       "household:OWNER": { grant: [], revoke: ["members.manage"] },
     };
-    expect(householdPermissionsOf("MEMBER", overrides).sort()).toEqual(["members.manage"]);
+    expect(householdPermissionsOf("MEMBER", overrides).sort()).toEqual(["members.manage", "pets.edit"]);
     expect(householdPermissionsOf("OWNER", overrides)).toContain("members.manage");
     expect(householdPermissionsOf("OWNER", overrides)).toContain("household.delete");
   });

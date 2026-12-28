@@ -5,7 +5,7 @@ import type { Currency, HouseholdType } from "@/modules/households/schema";
 import type { CurrentUser } from "@/server/auth/session";
 import { getConfig } from "./config";
 import type { FlagKey, ModuleKey } from "./modules";
-import { householdPermissionsOf, type HouseholdPermission, type HouseholdRole } from "./permissions";
+import { householdPermissionsOf, PET_SCOPED_ROLES, type HouseholdPermission, type HouseholdRole } from "./permissions";
 import { flagOn, moduleAccess, type PlatformConfig } from "./resolve";
 
 export type HouseholdContext = {
@@ -14,8 +14,23 @@ export type HouseholdContext = {
   /** What this person may do here: their role plus the admin panel's changes. */
   permissions: HouseholdPermission[];
   household: { id: string; name: string; type: HouseholdType; timezone: string; currency: Currency };
+  /** Which pets and groups this person sees. Use the filters in src/modules/pets/scope.ts. */
+  petScope: PetScope;
   config: PlatformConfig;
 };
+
+export type PetScope = { all: true } | { all: false; petIds: string[]; groupIds: string[] };
+
+/** Only caregivers and viewers can be limited; a missing choice means everything. */
+export function petScopeOf(member: {
+  role: HouseholdRole;
+  petScope?: "ALL" | "SELECTED" | null;
+  petIds?: readonly unknown[] | null;
+  groupIds?: readonly unknown[] | null;
+}): PetScope {
+  if (!PET_SCOPED_ROLES.includes(member.role) || member.petScope !== "SELECTED") return { all: true };
+  return { all: false, petIds: (member.petIds ?? []).map(String), groupIds: (member.groupIds ?? []).map(String) };
+}
 
 /** Matches memberships that haven't ended. */
 export const stillActive = () => ({ $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] });
@@ -41,6 +56,7 @@ export async function findHousehold(user: CurrentUser, householdId: string): Pro
     role: member.role,
     permissions: householdPermissionsOf(member.role, config.roles),
     household: { id: householdId, name, type, timezone, currency: currency as Currency },
+    petScope: petScopeOf(member),
     config,
   };
 }

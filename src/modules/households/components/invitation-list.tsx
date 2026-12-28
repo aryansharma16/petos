@@ -55,6 +55,11 @@ export function InvitationList({ householdId, invitations }: { householdId: stri
                   <LocalTime iso={invitation.expiresAt} />
                   {invitation.accessEndsOn && ` · Last day of access ${formatDate(invitation.accessEndsOn)}`}
                 </p>
+                {invitation.petNames && (
+                  <p className="text-body-sm text-muted-foreground">
+                    Will see only: {invitation.petNames.length ? invitation.petNames.join(", ") : "pets that were since deleted"}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button variant="outline" onClick={() => renew(invitation.id)} disabled={busy}>

@@ -11,14 +11,17 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
 import { formatDate } from "@/lib/dates";
+import type { PetChoices } from "@/modules/pets/service";
 import { removeMember, updateMember } from "../actions";
 import { memberAccessSchema, ROLE_INFO } from "../schema";
 import type { listMembers } from "../service";
-import { AccessFields } from "./access-fields";
+import { AccessFields, type ScopeList } from "./access-fields";
 
 type Member = Awaited<ReturnType<typeof listMembers>>[number];
 
-export function MemberList({ householdId, members, canManage }: { householdId: string; members: Member[]; canManage: boolean }) {
+type ListProps = { householdId: string; members: Member[]; canManage: boolean; choices: PetChoices | null };
+
+export function MemberList({ householdId, members, canManage, choices }: ListProps) {
   return (
     <ul className="grid gap-3">
       {members.map((member) => (
@@ -32,12 +35,17 @@ export function MemberList({ householdId, members, canManage }: { householdId: s
                 {member.hasEnded && <Badge tone="warning">Access ended</Badge>}
               </div>
               {member.email && <p className="text-body-md break-all text-muted-foreground">{member.email}</p>}
+              {member.petAccess?.names && (
+                <p className="text-body-sm text-muted-foreground">
+                  Sees only: {member.petAccess.names.length ? member.petAccess.names.join(", ") : "nothing yet"}
+                </p>
+              )}
               {member.accessEndsOn && (
                 <p className="text-body-sm text-muted-foreground">Last day of access: {formatDate(member.accessEndsOn)}</p>
               )}
             </div>
             {canManage && !member.isYou && member.role !== "OWNER" && (
-              <ManageMember householdId={householdId} member={member} role={member.role} />
+              <ManageMember householdId={householdId} member={member} role={member.role} choices={choices} />
             )}
           </Card>
         </li>
@@ -46,7 +54,7 @@ export function MemberList({ householdId, members, canManage }: { householdId: s
   );
 }
 
-type Props = { householdId: string; member: Member; role: Exclude<Member["role"], "OWNER"> };
+type Props = { householdId: string; member: Member; role: Exclude<Member["role"], "OWNER">; choices: PetChoices | null };
 
 function ManageMember(props: Props) {
   const [open, setOpen] = useState(false);
@@ -62,14 +70,26 @@ function ManageMember(props: Props) {
   );
 }
 
-function ManageForm({ householdId, member, role, close }: Props & { close: () => void }) {
+function ManageForm({ householdId, member, role, choices, close }: Props & { close: () => void }) {
   const router = useRouter();
-  const { control, register, handleSubmit, setError, formState } = useForm({
+  const access = member.petAccess;
+  const { control, register, handleSubmit, setError, setValue, getValues, formState } = useForm({
     resolver: zodResolver(memberAccessSchema),
-    defaultValues: { role, accessEndsOn: member.accessEndsOn ?? "" },
+    defaultValues: {
+      role,
+      accessEndsOn: member.accessEndsOn ?? "",
+      petScope: access?.petScope ?? "ALL",
+      petIds: access?.petIds ?? [],
+      groupIds: access?.groupIds ?? [],
+    },
   });
   const { errors, isDirty, isSubmitting } = formState;
-  const chosenRole = useWatch({ control, name: "role" });
+  const [chosenRole, petScope, petIds = [], groupIds = []] = useWatch({ control, name: ["role", "petScope", "petIds", "groupIds"] });
+
+  function toggle(list: ScopeList, id: string) {
+    const current = getValues(list) ?? [];
+    setValue(list, current.includes(id) ? current.filter((other) => other !== id) : [...current, id], { shouldDirty: true });
+  }
 
   function done() {
     close();
@@ -85,7 +105,13 @@ function ManageForm({ householdId, member, role, close }: Props & { close: () =>
   return (
     <form method="post" onSubmit={submit} noValidate className="grid gap-4">
       {errors.root && <Notice tone="error">{errors.root.message}</Notice>}
-      <AccessFields chosenRole={chosenRole} role={register("role")} accessEndsOn={register("accessEndsOn")} errors={errors} />
+      <AccessFields
+        chosenRole={chosenRole}
+        role={register("role")}
+        accessEndsOn={register("accessEndsOn")}
+        errors={errors}
+        scope={choices && { choices, petScope: petScope ?? "ALL", register: register("petScope"), chosen: { petIds, groupIds }, toggle }}
+      />
       <div className="flex flex-wrap justify-between gap-2">
         <Button type="submit" disabled={!isDirty || isSubmitting}>{isSubmitting ? "Saving…" : "Save"}</Button>
         <ConfirmDialog

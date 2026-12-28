@@ -48,6 +48,8 @@ export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
 export const HOUSEHOLD_PERMISSIONS = {
   "household.update": "Change the household's name, timezone and currency",
   "members.manage": "Invite, change and remove members",
+  "pets.edit": "Add and edit pets and groups, archive and restore them",
+  "pets.delete": "Delete pets and groups",
   "household.transfer": "Hand over ownership",
   "household.delete": "Delete the household",
 } as const;
@@ -63,11 +65,14 @@ export const EDITABLE_HOUSEHOLD_ROLES = HOUSEHOLD_ROLES.filter((role) => role !=
 
 const HOUSEHOLD_DEFAULTS: Record<HouseholdRole, readonly HouseholdPermission[]> = {
   OWNER: Object.keys(HOUSEHOLD_PERMISSIONS) as HouseholdPermission[],
-  FAMILY_ADMIN: ["household.update", "members.manage"],
-  MEMBER: [],
+  FAMILY_ADMIN: ["household.update", "members.manage", "pets.edit", "pets.delete"],
+  MEMBER: ["pets.edit"],
   CAREGIVER: [],
   VIEWER: [],
 };
+
+/** Only these roles can be limited to chosen pets and groups. Everyone else always sees them all. */
+export const PET_SCOPED_ROLES: readonly HouseholdRole[] = ["CAREGIVER", "VIEWER"];
 
 /** Changes made in the admin panel, keyed like "app:ADMIN" or "household:MEMBER". */
 export type RoleOverrides = Record<string, { grant: string[]; revoke: string[] } | undefined>;

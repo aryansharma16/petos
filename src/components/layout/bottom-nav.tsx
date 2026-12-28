@@ -16,7 +16,7 @@ const tabClass =
 const inBar = new Set(["overview", "pets", "health"]);
 
 const ADD_LINKS: { module: ModuleKey; slug: string; icon: ReactNode; label: string }[] = [
-  { module: "pets", slug: "pets", icon: <PawPrint />, label: "Add a pet" },
+  { module: "pets", slug: "pets/new", icon: <PawPrint />, label: "Add a pet" },
   { module: "nutrition", slug: "nutrition", icon: <Utensils />, label: "Log a meal" },
   { module: "health", slug: "health", icon: <HeartPulse />, label: "Add a health record" },
   { module: "gallery", slug: "gallery", icon: <Camera />, label: "Add a photo" },
@@ -28,7 +28,7 @@ export function BottomNav({ adminBadge }: { adminBadge: number | null }) {
   if (!current) return null; // Only possible on Account, which links to creating one.
   const path = (slug: string) => householdPath(current.id, slug);
   const shown = (module: ModuleKey) => module in current.modules;
-  const addLinks = ADD_LINKS.filter((link) => shown(link.module));
+  const addLinks = ADD_LINKS.filter((link) => shown(link.module) && (link.slug !== "pets/new" || current.canAddPets));
 
   return (
     <nav

@@ -74,3 +74,41 @@ export function SelectField({ label, error, hint, className, ...props }: Compone
     </Labelled>
   );
 }
+
+/** A labelled multi-line text box. */
+export function TextareaField({ label, error, hint, className, ...props }: ComponentProps<"textarea"> & Labels) {
+  const id = useId();
+  const labels = { label, error, hint };
+  return (
+    <Labelled id={id} {...labels}>
+      <textarea
+        {...describe(id, labels)}
+        rows={4}
+        className={cn(controlClass, "h-auto min-h-24 py-2.5", className)}
+        {...props}
+      />
+    </Labelled>
+  );
+}
+
+/** A checkbox with its label beside it. The whole row is the touch target. */
+export function CheckboxField({ label, hint, className, ...props }: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; hint?: string }) {
+  const id = useId();
+  return (
+    <div className={cn("flex items-start gap-3", className)}>
+      <input
+        id={id}
+        type="checkbox"
+        aria-describedby={hint ? `${id}-note` : undefined}
+        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary pointer-coarse:mt-3"
+        {...props}
+      />
+      <div className="grid min-w-0 gap-0.5">
+        <label htmlFor={id} className="cursor-pointer text-body-md pointer-coarse:py-2.5">
+          {label}
+        </label>
+        {hint && <p id={`${id}-note`} className="text-body-sm text-muted-foreground">{hint}</p>}
+      </div>
+    </div>
+  );
+}

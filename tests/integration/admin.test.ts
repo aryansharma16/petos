@@ -10,7 +10,7 @@ import { HouseholdMemberModel, HouseholdModel, InvitationModel } from "@/modules
 import * as households from "@/modules/households/service";
 import { forgetConfig } from "@/server/access/config";
 import { findHousehold } from "@/server/access/household";
-import { defaultAppPermissions } from "@/server/access/permissions";
+import { defaultAppPermissions, defaultHouseholdPermissions } from "@/server/access/permissions";
 import { householdAction, MAINTENANCE_MESSAGE, type ActionResult } from "@/server/action";
 import { AuditLogModel } from "@/server/audit";
 import { createSuperAdmin } from "@/modules/accounts/service";
@@ -32,9 +32,9 @@ function data<T>(result: ActionResult<T>): T {
   return result.data;
 }
 
-/** No real module has actions yet, so this stands in for one: any member may use it. */
+/** Stands in for an unbuilt module's action, which any member may use. */
 const petAction = householdAction({
-  module: "pets",
+  module: "reminders",
   schema: z.object({}),
   permission: null,
   handler: async () => "done",
@@ -42,7 +42,7 @@ const petAction = householdAction({
 
 const audience = { appRoles: [], emails: "", householdIds: "" };
 
-async function setModule(by: Person, key: "pets" | "health", state: string, beta = audience) {
+async function setModule(by: Person, key: "reminders" | "health", state: string, beta = audience) {
   actAs(by);
   return adminActions.saveModule({ key, state: state as "ACTIVE", beta });
 }
@@ -88,14 +88,14 @@ describe("modules", () => {
     actAs(owner);
     expect(await petAction(id, {})).toEqual(UNAVAILABLE); // In development by default.
 
-    data(await setModule(superAdmin, "pets", "ACTIVE"));
+    data(await setModule(superAdmin, "reminders", "ACTIVE"));
     actAs(owner);
     expect(await petAction(id, {})).toEqual({ ok: true, data: "done" });
 
-    data(await setModule(superAdmin, "pets", "INACTIVE"));
+    data(await setModule(superAdmin, "reminders", "INACTIVE"));
     actAs(owner);
     expect(await petAction(id, {})).toEqual(UNAVAILABLE);
-    expect(await AppModuleModel.findById("pets").lean()).toMatchObject({ state: "INACTIVE", previousState: "ACTIVE" });
+    expect(await AppModuleModel.findById("reminders").lean()).toMatchObject({ state: "INACTIVE", previousState: "ACTIVE" });
 
     const own = await newHousehold(superAdmin);
     actAs(superAdmin);
@@ -105,7 +105,7 @@ describe("modules", () => {
   it("refuses saves under maintenance, except from super admins", async () => {
     const { owner, id } = await newHousehold();
     const own = await newHousehold(superAdmin);
-    data(await setModule(superAdmin, "pets", "MAINTENANCE"));
+    data(await setModule(superAdmin, "reminders", "MAINTENANCE"));
     actAs(owner);
     expect(await petAction(id, {})).toEqual({ ok: false, error: MAINTENANCE_MESSAGE });
     actAs(superAdmin);
@@ -114,31 +114,31 @@ describe("modules", () => {
 
   it("opens a beta module only to the chosen people and households", async () => {
     const [chosen, other, byHousehold] = [await newHousehold(), await newHousehold(), await newHousehold()];
-    data(await setModule(superAdmin, "pets", "BETA", { appRoles: [], emails: chosen.owner.email, householdIds: byHousehold.id }));
+    data(await setModule(superAdmin, "reminders", "BETA", { appRoles: [], emails: chosen.owner.email, householdIds: byHousehold.id }));
     for (const [household, expected] of [[chosen, true], [other, false], [byHousehold, true]] as const) {
       actAs(household.owner);
       expect((await petAction(household.id, {})).ok).toBe(expected);
     }
     const [listed] = await households.listHouseholds(chosen.owner);
-    expect(listed.modules).toEqual({ pets: "open" });
+    expect(listed.modules).toEqual({ pets: "open", groups: "open", reminders: "open" });
   });
 
   it("refuses unknown people and households in an audience", async () => {
-    expect(await setModule(superAdmin, "pets", "BETA", { ...audience, emails: "nobody@example.com" })).toEqual({
+    expect(await setModule(superAdmin, "reminders", "BETA", { ...audience, emails: "nobody@example.com" })).toEqual({
       ok: false,
       error: "No account uses nobody@example.com.",
     });
-    expect((await setModule(superAdmin, "pets", "BETA", { ...audience, householdIds: "0123456789abcdef01234567" })).ok).toBe(false);
+    expect((await setModule(superAdmin, "reminders", "BETA", { ...audience, householdIds: "0123456789abcdef01234567" })).ok).toBe(false);
   });
 
   it("can only be changed with permission", async () => {
     const staff = await register("ADMIN");
-    expect(await setModule(staff, "pets", "ACTIVE")).toEqual(NO_PERMISSION);
+    expect(await setModule(staff, "reminders", "ACTIVE")).toEqual(NO_PERMISSION);
     actAs(superAdmin);
     data(await adminActions.savePermissions({ scope: "app", role: "ADMIN", permissions: [...defaultAppPermissions("ADMIN"), "modules.manage"] }));
-    expect((await setModule(staff, "pets", "ACTIVE")).ok).toBe(true);
+    expect((await setModule(staff, "reminders", "ACTIVE")).ok).toBe(true);
     expect(await AuditLogModel.findOne({ action: "module.updated", actorId: staff.id }).lean()).toMatchObject({
-      targetKey: "pets",
+      targetKey: "reminders",
       details: { from: "DEV_ONLY", to: "ACTIVE" },
     });
   });
@@ -172,9 +172,9 @@ describe("roles and permissions", () => {
 
   it("stores only differences from the defaults, and resets cleanly", async () => {
     actAs(superAdmin);
-    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: ["household.update"] }));
+    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: ["household.update", "pets.edit", "pets.delete"] }));
     expect(await RolePermissionModel.findById("household:FAMILY_ADMIN").lean()).toMatchObject({ grant: [], revoke: ["members.manage"] });
-    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: ["household.update", "members.manage"] }));
+    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: [...defaultHouseholdPermissions("FAMILY_ADMIN")] }));
     expect(await RolePermissionModel.findById("household:FAMILY_ADMIN").lean()).toBeNull();
   });
 

@@ -26,8 +26,8 @@ type ModuleInfo = {
 const unbuilt = "DEV_ONLY" as ModuleState;
 
 export const MODULES = {
-  pets: { label: "My Pets", needs: [], defaultState: unbuilt },
-  groups: { label: "Pet Groups", needs: ["pets"], defaultState: unbuilt },
+  pets: { label: "My Pets", needs: [], defaultState: "ACTIVE" },
+  groups: { label: "Pet Groups", needs: ["pets"], defaultState: "ACTIVE" },
   health: { label: "Healthcare", needs: ["pets"], defaultState: unbuilt },
   vaccinations: { label: "Vaccinations", needs: ["health"], defaultState: unbuilt },
   nutrition: { label: "Nutrition & Food", needs: ["pets"], defaultState: unbuilt },

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
-import { flagOnIn, moduleAccessIn } from "@/server/access/household";
+import { flagOnIn, hasPermission, moduleAccessIn } from "@/server/access/household";
 import { requireHousehold } from "@/server/access/require-household";
 import { meals, pets, reminders, stats } from "./sample-data";
 
@@ -29,7 +29,8 @@ export default function OverviewPage({ params }: Props) {
 async function Overview({ params }: Pick<Props, "params">) {
   const context = await requireHousehold((await params).householdId);
   const { household } = context;
-  const canAddPet = moduleAccessIn(context, "pets") === "open";
+  const seesPets = moduleAccessIn(context, "pets") === "open";
+  const canAddPet = seesPets && hasPermission(context, "pets.edit") && context.petScope.all;
   if (!flagOnIn(context, "overview.sampleData")) {
     return (
       <Page title="Overview">
@@ -52,7 +53,7 @@ async function Overview({ params }: Pick<Props, "params">) {
       actions={
         canAddPet && (
           <Button asChild className="hidden md:inline-flex">
-            <Link href={householdPath(household.id, "pets")}>
+            <Link href={householdPath(household.id, "pets/new")}>
               <Plus aria-hidden />
               Add New Pet
             </Link>
@@ -73,7 +74,7 @@ async function Overview({ params }: Pick<Props, "params">) {
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="font-headline text-headline-sm">Your pets</h2>
-          {canAddPet && (
+          {seesPets && (
             <Link href={householdPath(household.id, "pets")} className="py-2 text-label-lg text-primary hover:underline">
               View all
             </Link>

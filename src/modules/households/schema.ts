@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { emailSchema } from "@/modules/accounts/schema";
 import { objectIdSchema } from "@/lib/object-id";
-import { HOUSEHOLD_ROLES, type HouseholdRole } from "@/server/access/permissions";
+import { HOUSEHOLD_ROLES, PET_SCOPED_ROLES, type HouseholdRole } from "@/server/access/permissions";
 
 export const HOUSEHOLD_TYPES = ["INDIVIDUAL", "FAMILY"] as const;
 export type HouseholdType = (typeof HOUSEHOLD_TYPES)[number];
@@ -43,14 +43,34 @@ export const householdSchema = z.object({
 });
 export const createHouseholdSchema = householdSchema.extend({ requestId: z.uuid() });
 
+export const PET_SCOPES = ["ALL", "SELECTED"] as const;
+export type PetScopeChoice = (typeof PET_SCOPES)[number];
+
 const access = {
   role: grantableRole,
   /** The last day of access. Empty means it doesn't end. */
   accessEndsOn: z.iso.date("Enter a full date").or(z.literal("")),
+  /** Only used for caregivers and viewers; everyone else sees every pet. */
+  petScope: z.enum(PET_SCOPES).default("ALL"),
+  petIds: z.array(objectIdSchema).max(500).default([]),
+  groupIds: z.array(objectIdSchema).max(500).default([]),
 };
-export const inviteSchema = z.object({ email: emailSchema, ...access });
-export const memberAccessSchema = z.object(access);
-export const updateMemberSchema = memberAccessSchema.extend({ memberId: objectIdSchema });
+
+type Access = { role: HouseholdRole; petScope: PetScopeChoice; petIds: string[]; groupIds: string[] };
+
+export const limitsPets = (access: Pick<Access, "role" | "petScope">) =>
+  PET_SCOPED_ROLES.includes(access.role) && access.petScope === "SELECTED";
+
+function withPetChoice<T extends z.ZodType<Access>>(schema: T) {
+  return schema.refine((value) => !limitsPets(value) || value.petIds.length + value.groupIds.length > 0, {
+    message: "Choose at least one pet or group",
+    path: ["petIds"],
+  });
+}
+
+export const inviteSchema = withPetChoice(z.object({ email: emailSchema, ...access }));
+export const memberAccessSchema = withPetChoice(z.object(access));
+export const updateMemberSchema = withPetChoice(z.object({ ...access, memberId: objectIdSchema }));
 export const memberIdSchema = z.object({ memberId: objectIdSchema });
 export const invitationIdSchema = z.object({ invitationId: objectIdSchema });
 export const tokenSchema = z.object({ token: z.string().max(100) });

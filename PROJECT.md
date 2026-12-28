@@ -13,7 +13,7 @@ Full architecture, data model and permission tables: [docs/PLAN.md](docs/PLAN.md
 | 1 | Accounts: register, login, temporary passwords, super admin script | Built, all checks passed; waiting for the owner's review |
 | 2 | Households: onboarding, invite links, members, switcher | Built, all checks passed; waiting for the owner's review |
 | 3 | Access control: roles, modules, flags, audit log, admin panel | Built, all checks passed; waiting for the owner's review. First deployment comes next |
-| 4 | Pets: profiles, species registry, groups | Not started |
+| 4 | Pets: profiles, species registry, groups | Built, all checks passed; waiting for the owner's review |
 | 5 | Gallery and documents (Cloudinary) | Not started |
 | 6 | Healthcare and reminders | Not started |
 | 7 | Food and nutrition | Not started |
@@ -30,12 +30,12 @@ None known. The Atlas connection works as of 2026-12-24. If `/api/health` stops 
 ## Next
 
 1. The owner creates their account: `npm run admin:create -- their@email "Their Name"`.
-2. The owner reviews milestones 2 and 3. For 3: open `/admin` (link at the bottom of the sidebar, or More on phones), set a module to Active and back, suspend and restore a test account, switch registration to invite-only and try registering.
+2. The owner reviews milestones 2, 3 and 4. For 4: add a dog and a group of fish, edit, archive and restore one, then invite a caregiver limited to one pet and check from their account that they see only that pet. For 3: open `/admin` (link at the bottom of the sidebar, or More on phones), set a module to Active and back, suspend and restore a test account, switch registration to invite-only and try registering.
 3. The owner decides whether to commit and deploy (first deployment, Vercel). Before production: a security review, a check that no secrets reach the browser, and one practice backup and restore (PLAN.md section 12).
-4. Milestone 4, pets: profiles, species registry, groups.
-   - Set `pets` and `groups` to `defaultState: "ACTIVE"` in `src/server/access/modules.ts` once built, and give every pet action `module: "pets"`.
-   - Choosing which pets a caregiver or viewer sees. Memberships and invitations have no pet selection yet; add `petScope` and `petIds` to both, treat missing as all pets, and add the choice to `AccessFields`.
-   - Add the pets collections to `deleteHousehold()` in `src/modules/households/service.ts`.
+4. Milestone 5, gallery and documents (Cloudinary). Needs a Cloudinary account first; confirm that free accounts allow authenticated files and PDF delivery (PLAN.md section 11).
+   - Add a cover photo to pets and groups; `PetAvatar` then shows it instead of the species icon.
+   - The daily job (`/api/cron/daily`) arrives here. Let it also purge pets and groups deleted more than 30 days ago.
+   - New household-owned collections go in `deleteHousehold()`, and every query for a pet's files must go through `petFilter` so pet scope applies.
 
 ## Decisions
 
@@ -87,6 +87,18 @@ None known. The Atlas connection works as of 2026-12-24. If `/api/health` stops 
 - Admins can publish themes (a name and three colors). People pick them on the Appearance page next to the built-in presets. Any theme that isn't built in is generated from its colors in the browser, so a removed theme keeps working for those who chose it.
 - The sample data on the overview is behind the flag `overview.sampleData` (on by default).
 - The audit log also records admin changes, with short details such as old and new state. Setting changes have a `targetKey` instead of a `targetId`.
+- Species live in `src/species/`, one file each: label, breed wording and extra questions. The Zod schema for `attributes` is generated from those questions; answers for another species are dropped when saving. Never rename a species key. Unknown keys show as Other.
+- The species registry is plain data so services and scripts can load it; icons are in `src/species/icons.ts` for the interface only.
+- Species: dog, cat, bird, fish, rabbit, small pet, reptile, other.
+- Pets have no weight field: weight arrives with health metrics in milestone 6. No photos until milestone 5; cards show the species icon.
+- A group is several animals with one profile and a count, such as a tank of fish. Groups use the `groups` module, which needs `pets`. My Pets lists pets and groups together; Pet Groups lists only groups.
+- New household permissions: `pets.edit` (add, edit, archive, restore pets and groups; owner, family admin, member) and `pets.delete` (owner, family admin). Both can be changed per role in the admin panel.
+- Archiving a pet asks for a reason (passed away, rehomed, other) and hides it from the everyday list until "Show archived". Deleting sets `deletedAt`: the pet disappears for everyone, nothing restores it yet, and the audit log keeps its name.
+- Caregivers and viewers can be limited to chosen pets and groups (`petScope`, `petIds`, `groupIds` on memberships and invitations; missing means all). Other roles always see everything; changing someone to such a role clears the choice. The household context carries `petScope`, and every pet query uses `petFilter`/`groupFilter` in `src/modules/pets/scope.ts`.
+- Someone limited to chosen pets can't add pets (they couldn't see them), and can only invite caregivers or viewers for pets they see.
+- Only people who manage members see which pets someone is limited to.
+- Creating a pet or group uses a `requestId` per form, like households, so sending it twice creates one.
+- Birthdays and the date a pet was got can't be in the future in the household's timezone; a birthday can be marked as a guess, and ages then read "About …".
 
 ## Where things are
 
@@ -112,6 +124,9 @@ None known. The Atlas connection works as of 2026-12-24. If `/api/health` stops 
 | `src/server/audit.ts`, `src/server/rate-limit.ts` | Audit log; limits for our own actions |
 | `src/modules/accounts/` | Registration, login, passwords, profile, saved theme |
 | `src/modules/households/` | Households, members, invitations, switcher |
+| `src/modules/pets/` | Pets and groups: models, schemas, service, actions, list, forms, profile; `scope.ts` filters every pet query |
+| `src/species/` | Species registry (`registry.ts`, one file per species) and `icons.ts` |
+| `src/lib/age.ts` | Ages from plain dates |
 | `src/lib/dates.ts` | Plain dates and timezones |
 | `src/proxy.ts` | Sends logged-out visitors to log in. Not a security check |
 | `scripts/create-super-admin.ts` | Creates or resets the super admin |
@@ -127,7 +142,8 @@ None known. The Atlas connection works as of 2026-12-24. If `/api/health` stops 
 - A new flag goes in `FLAGS` in `modules.ts` and is checked with `flagOnIn(context, …)`.
 - Client modules (`"use client"`) can export only components to server code; shared class strings and server-safe parts live in files without it, such as `sidebar-parts.tsx`.
 - Use `inTransaction()` when a change touches more than one document, and pass its session to `audit()`.
-- Services must not import `next/navigation`, or scripts and the browser test server can't load them.
+- Services must not import `next/navigation` or `lucide-react`, or scripts and the browser test server can't load them.
+- Every query for pets or groups goes through `petFilter` or `groupFilter` (household, not deleted, and the person's pet scope).
 - Before calling work done: `typecheck`, `lint`, `test`, `build`, `test:e2e`.
 - Pages that show private data call `requireUser()` or `requireHousehold()` themselves; the layout check alone isn't enough.
 - Inside Better Auth hooks, read users through its `internalAdapter`. Registration runs in a transaction that Mongoose queries can't see into.
@@ -154,3 +170,4 @@ None known. The Atlas connection works as of 2026-12-24. If `/api/health` stops 
 - **2026-12-24:** Atlas connected. The owner pushed milestone 0 to GitHub (`aryansharma16/petos`, branch `master`). Milestone 1 built: accounts, temporary passwords, super admin command, theme saved to accounts.
 - **2026-12-24:** Milestone 2 built: households, onboarding, invite links, members, settings, ownership transfer, switcher.
 - **2026-12-28:** Milestone 3 built: module states, feature flags and permission overrides with one resolver; module checks in actions, pages and menus; maintenance page; admin panel (overview, users, password requests, households, modules, flags, roles and permissions, developer access, themes, audit log, settings); registration switch; suspending households; owners deleting households; published themes on the Appearance page. Fixed a race in the invitation browser test. Checks: typecheck, lint, 111 unit and integration tests, build, 59 browser tests (several full runs).
+- **2026-12-28:** Milestone 4 built: species registry; pet profiles (create, edit, archive with reason, restore, delete) and groups with a count; My Pets with grid and list, species filters, search and archived pets; Pet Groups; pet permissions; caregivers and viewers limited to chosen pets and groups, chosen when inviting or managing them; pets and groups deleted with their household; the add-pet shortcuts appear only for people who can add pets. Pets and groups are now ACTIVE by default. Checks: typecheck, lint, 135 unit and integration tests, build, 68 browser tests; screens checked at 375, 768 and 1440 px in light and dark.

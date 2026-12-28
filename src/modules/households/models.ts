@@ -3,9 +3,15 @@ import { Schema, type Types } from "mongoose";
 import { HOUSEHOLD_ROLES, type HouseholdRole } from "@/server/access/permissions";
 import { householdOwned } from "@/server/db/household-owned";
 import { defineModel } from "@/server/db/model";
-import { HOUSEHOLD_TYPES, type HouseholdType } from "./schema";
+import { HOUSEHOLD_TYPES, PET_SCOPES, type HouseholdType, type PetScopeChoice } from "./schema";
 
 const DAY = 24 * 60 * 60;
+
+const scopeFields = {
+  petScope: { type: String, enum: PET_SCOPES, default: "ALL" as const },
+  petIds: { type: [Schema.Types.ObjectId], default: [] },
+  groupIds: { type: [Schema.Types.ObjectId], default: [] },
+};
 
 type Household = {
   _id: Types.ObjectId;
@@ -46,6 +52,10 @@ type HouseholdMember = {
   role: HouseholdRole;
   /** When access stops by itself. Null means it doesn't. */
   expiresAt: Date | null;
+  /** Caregivers and viewers can be limited to chosen pets and groups. Missing means all of them. */
+  petScope: PetScopeChoice;
+  petIds: Types.ObjectId[];
+  groupIds: Types.ObjectId[];
   createdAt: Date;
 };
 
@@ -54,6 +64,7 @@ const memberSchema = new Schema<HouseholdMember>(
     userId: { type: Schema.Types.ObjectId, required: true, immutable: true },
     role: { type: String, enum: HOUSEHOLD_ROLES, required: true },
     expiresAt: { type: Date, default: null },
+    ...scopeFields,
   },
   { timestamps: true },
 );
@@ -72,6 +83,10 @@ type Invitation = {
   role: HouseholdRole;
   /** When the new member's access will stop, or null. */
   accessExpiresAt: Date | null;
+  /** Caregivers and viewers can be limited to chosen pets and groups. Missing means all of them. */
+  petScope: PetScopeChoice;
+  petIds: Types.ObjectId[];
+  groupIds: Types.ObjectId[];
   /** The link's secret is never stored, only this. */
   tokenHash: string;
   status: "PENDING" | "ACCEPTED" | "REVOKED";
@@ -86,6 +101,7 @@ const invitationSchema = new Schema<Invitation>(
     email: { type: String, required: true },
     role: { type: String, enum: HOUSEHOLD_ROLES.filter((role) => role !== "OWNER"), required: true },
     accessExpiresAt: { type: Date, default: null },
+    ...scopeFields,
     tokenHash: { type: String, required: true, unique: true },
     status: { type: String, enum: ["PENDING", "ACCEPTED", "REVOKED"], default: "PENDING" },
     invitedBy: { type: Schema.Types.ObjectId, required: true },
