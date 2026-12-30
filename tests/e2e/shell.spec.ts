@@ -49,9 +49,10 @@ test("shows the navigation that fits the screen", async ({ page, home }, info) =
 test("modules still being built are hidden from ordinary users, menus and addresses alike", async ({ page, home }) => {
   await page.goto(`${home}/overview`);
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Expenses" })).toHaveCount(0);
+  // Gallery is unbuilt, and no test changes its state (the admin tests use Documents).
+  await expect(page.getByRole("link", { name: "Gallery & Memories" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Admin panel" })).toHaveCount(0);
-  await page.goto(`${home}/expenses`);
+  await page.goto(`${home}/gallery`);
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
   await page.goto("/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();

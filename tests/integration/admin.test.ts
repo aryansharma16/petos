@@ -85,8 +85,9 @@ beforeEach(async () => {
 describe("modules", () => {
   it("turning a module off blocks its actions, for super admins too", async () => {
     const { owner, id } = await newHousehold();
+    data(await setModule(superAdmin, "reminders", "DEV_ONLY"));
     actAs(owner);
-    expect(await petAction(id, {})).toEqual(UNAVAILABLE); // In development by default.
+    expect(await petAction(id, {})).toEqual(UNAVAILABLE);
 
     data(await setModule(superAdmin, "reminders", "ACTIVE"));
     actAs(owner);
@@ -120,7 +121,9 @@ describe("modules", () => {
       expect((await petAction(household.id, {})).ok).toBe(expected);
     }
     const [listed] = await households.listHouseholds(chosen.owner);
-    expect(listed.modules).toEqual({ pets: "open", groups: "open", reminders: "open" });
+    expect(listed.modules.reminders).toBe("open");
+    const [notChosen] = await households.listHouseholds(other.owner);
+    expect(notChosen.modules.reminders).toBeUndefined();
   });
 
   it("refuses unknown people and households in an audience", async () => {
@@ -133,13 +136,13 @@ describe("modules", () => {
 
   it("can only be changed with permission", async () => {
     const staff = await register("ADMIN");
-    expect(await setModule(staff, "reminders", "ACTIVE")).toEqual(NO_PERMISSION);
+    expect(await setModule(staff, "reminders", "INACTIVE")).toEqual(NO_PERMISSION);
     actAs(superAdmin);
     data(await adminActions.savePermissions({ scope: "app", role: "ADMIN", permissions: [...defaultAppPermissions("ADMIN"), "modules.manage"] }));
-    expect((await setModule(staff, "reminders", "ACTIVE")).ok).toBe(true);
+    expect((await setModule(staff, "reminders", "INACTIVE")).ok).toBe(true);
     expect(await AuditLogModel.findOne({ action: "module.updated", actorId: staff.id }).lean()).toMatchObject({
       targetKey: "reminders",
-      details: { from: "DEV_ONLY", to: "ACTIVE" },
+      details: { from: "ACTIVE", to: "INACTIVE" },
     });
   });
 });
@@ -150,7 +153,7 @@ describe("feature flags", () => {
     actAs(superAdmin);
     data(
       await adminActions.saveFlag({
-        key: "overview.sampleData",
+        key: "overview.weightTrends",
         defaultOn: false,
         allow: { appRoles: ["DEVELOPER"], emails: person.email, householdIds: "" },
         block: { emails: "", householdIds: "" },
@@ -159,7 +162,7 @@ describe("feature flags", () => {
     const [flag] = await admin.listFlags();
     expect(flag).toMatchObject({ defaultOn: false, allow: { appRoles: ["DEVELOPER"], emails: [person.email] } });
     actAs(await register("ADMIN"));
-    expect((await adminActions.saveFlag({ key: "overview.sampleData", defaultOn: true, allow: audience, block: { emails: "", householdIds: "" } })))
+    expect((await adminActions.saveFlag({ key: "overview.weightTrends", defaultOn: true, allow: audience, block: { emails: "", householdIds: "" } })))
       .toEqual(NO_PERMISSION);
   });
 });
@@ -172,7 +175,7 @@ describe("roles and permissions", () => {
 
   it("stores only differences from the defaults, and resets cleanly", async () => {
     actAs(superAdmin);
-    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: ["household.update", "pets.edit", "pets.delete"] }));
+    data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: defaultHouseholdPermissions("FAMILY_ADMIN").filter((p) => p !== "members.manage") }));
     expect(await RolePermissionModel.findById("household:FAMILY_ADMIN").lean()).toMatchObject({ grant: [], revoke: ["members.manage"] });
     data(await adminActions.savePermissions({ scope: "household", role: "FAMILY_ADMIN", permissions: [...defaultHouseholdPermissions("FAMILY_ADMIN")] }));
     expect(await RolePermissionModel.findById("household:FAMILY_ADMIN").lean()).toBeNull();

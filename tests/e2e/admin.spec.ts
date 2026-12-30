@@ -63,43 +63,54 @@ test.describe("changes", () => {
   async function setState(admin: Page, label: string, state: string) {
     await admin.goto("/admin/modules");
     const card = moduleCard(admin, label);
+    // Saving is only possible after a change.
+    if ((await card.getByLabel("State").inputValue()) === state) return;
     await card.getByLabel("State").selectOption(state);
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card.getByText("Saved.")).toBeVisible();
   }
 
-  test("turning a module off removes its menu item and its page", async ({ page, home, browser }) => {
-    const admin = await adminPage(browser);
-    const reminders = `${home}/reminders`;
+  // Both use Documents, which no other test opens; one after the other, so they don't race.
+  test.describe("module states", () => {
+    test.describe.configure({ mode: "serial" });
 
-    await setState(admin, "Reminders", "ACTIVE");
-    await page.goto(reminders);
-    await expect(page.getByRole("heading", heading("Reminders"))).toBeVisible();
+    test("turning a module off removes its menu item and its page", async ({ page, home, browser }) => {
+      const admin = await adminPage(browser);
+      const documents = `${home}/documents`;
+      await admin.goto("/admin/modules");
+      const before = await moduleCard(admin, "Documents").getByLabel("State").inputValue();
 
-    await admin.goto("/admin/modules");
-    const enabled = moduleCard(admin, "Reminders").getByRole("switch", { name: "Reminders enabled" });
-    await enabled.click();
-    await admin.getByRole("dialog").getByRole("button", { name: "Turn off" }).click();
-    await expect(admin.getByRole("dialog")).toBeHidden();
-    await expect(enabled).toHaveAttribute("aria-checked", "false");
+      await setState(admin, "Documents", "ACTIVE");
+      await page.goto(documents);
+      await expect(page.getByRole("heading", heading("Documents"))).toBeVisible();
 
-    await page.goto(reminders);
-    await expect(page.getByRole("heading", heading("Page not found"))).toBeVisible();
-    await page.goto(`${home}/overview`);
-    await expect(page.getByRole("heading", heading("Overview"))).toBeVisible();
-    await expect(page.getByRole("link", { name: "Reminders" })).toHaveCount(0);
+      await admin.goto("/admin/modules");
+      const enabled = moduleCard(admin, "Documents").getByRole("switch", { name: "Documents enabled" });
+      await enabled.click();
+      await admin.getByRole("dialog").getByRole("button", { name: "Turn off" }).click();
+      await expect(admin.getByRole("dialog")).toBeHidden();
+      await expect(enabled).toHaveAttribute("aria-checked", "false");
 
-    await setState(admin, "Reminders", "DEV_ONLY");
-    await admin.context().close();
-  });
+      await page.goto(documents);
+      await expect(page.getByRole("heading", heading("Page not found"))).toBeVisible();
+      await page.goto(`${home}/overview`);
+      await expect(page.getByRole("heading", heading("Overview"))).toBeVisible();
+      await expect(page.getByRole("link", { name: "Documents" })).toHaveCount(0);
 
-  test("maintenance shows a notice instead of the page", async ({ page, home, browser }) => {
-    const admin = await adminPage(browser);
-    await setState(admin, "Knowledge Hub", "MAINTENANCE");
-    await page.goto(`${home}/knowledge`);
-    await expect(page.getByRole("heading", { name: "Knowledge Hub is under maintenance" })).toBeVisible();
-    await setState(admin, "Knowledge Hub", "DEV_ONLY");
-    await admin.context().close();
+      await setState(admin, "Documents", before);
+      await admin.context().close();
+    });
+
+    test("maintenance shows a notice instead of the page", async ({ page, home, browser }) => {
+      const admin = await adminPage(browser);
+      await admin.goto("/admin/modules");
+      const before = await moduleCard(admin, "Documents").getByLabel("State").inputValue();
+      await setState(admin, "Documents", "MAINTENANCE");
+      await page.goto(`${home}/documents`);
+      await expect(page.getByRole("heading", { name: "Documents is under maintenance" })).toBeVisible();
+      await setState(admin, "Documents", before);
+      await admin.context().close();
+    });
   });
 
   test("a suspended person is logged out at once", async ({ page, user, home, browser }) => {

@@ -93,7 +93,10 @@ describe("pet access", () => {
     expect(householdPermissionsOf("MEMBER")).toContain("pets.edit");
     expect(householdPermissionsOf("MEMBER")).not.toContain("pets.delete");
     expect(householdPermissionsOf("FAMILY_ADMIN")).toEqual(expect.arrayContaining(["pets.edit", "pets.delete"]));
-    for (const role of ["CAREGIVER", "VIEWER"] as const) expect(householdPermissionsOf(role)).toEqual([]);
+    for (const role of ["CAREGIVER", "VIEWER"] as const) {
+      expect(householdPermissionsOf(role)).not.toContain("pets.edit");
+      expect(householdPermissionsOf(role)).not.toContain("pets.delete");
+    }
   });
 
   it("limits only caregivers and viewers, and needs at least one choice", () => {

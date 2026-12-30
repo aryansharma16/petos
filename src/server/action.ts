@@ -84,6 +84,13 @@ export function userAction<S extends z.ZodType, T>(options: {
     });
 }
 
+/** Refuses when a module is off or under maintenance for this person. For actions that also touch a second module. */
+export function requireModule(context: HouseholdContext, module: ModuleKey) {
+  const access = moduleAccessIn(context, module);
+  if (access === "hidden") throw new ActionError("This part of PetOS isn't available.");
+  if (access === "maintenance") throw new ActionError(MAINTENANCE_MESSAGE);
+}
+
 /**
  * For everything inside a household. Membership and role are read from the database every time,
  * so the household id sent by the browser is only a claim. `permission: null` means any member.
@@ -101,11 +108,7 @@ export function householdAction<S extends z.ZodType, T>(options: {
       const user = await loggedInUser();
       const context = await findHousehold(user, householdId);
       if (!context) throw new ActionError("You no longer have access to this household.");
-      if (options.module) {
-        const access = moduleAccessIn(context, options.module);
-        if (access === "hidden") throw new ActionError("This part of PetOS isn't available.");
-        if (access === "maintenance") throw new ActionError(MAINTENANCE_MESSAGE);
-      }
+      if (options.module) requireModule(context, options.module);
       if (options.permission && !hasPermission(context, options.permission)) {
         throw new ActionError("You don't have permission to do that.");
       }

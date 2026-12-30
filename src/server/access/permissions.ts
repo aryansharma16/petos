@@ -48,8 +48,13 @@ export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
 export const HOUSEHOLD_PERMISSIONS = {
   "household.update": "Change the household's name, timezone and currency",
   "members.manage": "Invite, change and remove members",
-  "pets.edit": "Add and edit pets and groups, archive and restore them",
+  "pets.edit": "Add and edit pets and groups, archive and restore them; insurance, travel papers and the lost pet QR code",
   "pets.delete": "Delete pets and groups",
+  "health.edit": "Add and change health records, vaccinations, vet visits, medications, weights and the vet directory",
+  "care.log": "Log daily care: medication given, meals, activities, finished reminders",
+  "reminders.edit": "Add, change and delete reminders",
+  "nutrition.edit": "Manage the food inventory and feeding plans",
+  "expenses.manage": "See and record expenses, including vet costs",
   "household.transfer": "Hand over ownership",
   "household.delete": "Delete the household",
 } as const;
@@ -65,9 +70,12 @@ export const EDITABLE_HOUSEHOLD_ROLES = HOUSEHOLD_ROLES.filter((role) => role !=
 
 const HOUSEHOLD_DEFAULTS: Record<HouseholdRole, readonly HouseholdPermission[]> = {
   OWNER: Object.keys(HOUSEHOLD_PERMISSIONS) as HouseholdPermission[],
-  FAMILY_ADMIN: ["household.update", "members.manage", "pets.edit", "pets.delete"],
-  MEMBER: ["pets.edit"],
-  CAREGIVER: [],
+  FAMILY_ADMIN: [
+    "household.update", "members.manage", "pets.edit", "pets.delete",
+    "health.edit", "care.log", "reminders.edit", "expenses.manage", "nutrition.edit",
+  ],
+  MEMBER: ["pets.edit", "health.edit", "care.log", "reminders.edit", "expenses.manage", "nutrition.edit"],
+  CAREGIVER: ["care.log"],
   VIEWER: [],
 };
 

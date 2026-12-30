@@ -172,3 +172,12 @@ export async function createSuperAdmin(email: string, name: string) {
   await audit("user.superAdminCreated", null, userId);
   return { existed, password, validHours: TEMPORARY_PASSWORD_HOURS };
 }
+
+/** Display names by user id, for "given by" and "done by" lines. Deleted accounts read "Someone". */
+export async function namesOfUsers(ids: readonly unknown[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.map(String))];
+  if (unique.length === 0) return new Map();
+  const users = await UserModel.find({ _id: { $in: unique } }).select({ name: 1 }).lean();
+  const names = new Map(users.map((user) => [String(user._id), user.name as string]));
+  return new Map(unique.map((id) => [id, names.get(id) ?? "Someone"]));
+}

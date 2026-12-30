@@ -138,6 +138,29 @@ export async function namesOf(householdId: string, ids: { petIds: readonly unkno
   return [...pets, ...groups].map((item) => item.name).sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * Ids of the pets this person sees, archived ones included. Every module that keeps records about
+ * pets reads only records of these, so deleted pets and pets outside someone's scope stay hidden.
+ */
+export async function visiblePetIds(context: HouseholdContext) {
+  const pets = await PetModel.find(petFilter(context)).select({ _id: 1 }).lean<{ _id: Types.ObjectId }[]>();
+  return pets.map((pet) => String(pet._id));
+}
+
+export async function visibleGroupIds(context: HouseholdContext) {
+  const groups = await PetGroupModel.find(groupFilter(context)).select({ _id: 1 }).lean<{ _id: Types.ObjectId }[]>();
+  return groups.map((group) => String(group._id));
+}
+
+/** Refuses a pet this person can't see, before anything is recorded about it. */
+export async function requirePet(context: HouseholdContext, petId: string) {
+  if (!(await PetModel.countDocuments(petFilter(context, { _id: petId })))) throw new ActionError(PET_GONE);
+}
+
+export async function requireGroup(context: HouseholdContext, groupId: string) {
+  if (!(await PetGroupModel.countDocuments(groupFilter(context, { _id: groupId })))) throw new ActionError(GROUP_GONE);
+}
+
 /** Used when a household is deleted. */
 export async function deleteAllIn(householdId: string, session: ClientSession) {
   await PetModel.deleteMany({ householdId }, { session });

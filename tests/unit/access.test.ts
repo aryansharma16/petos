@@ -67,9 +67,13 @@ describe("module states", () => {
   });
 
   it("starts unbuilt modules in development, and only declares modules that exist", () => {
-    expect(moduleAccess(DEFAULT_CONFIG, "reminders", person())).toBe("hidden");
-    expect(moduleAccess(DEFAULT_CONFIG, "reminders", person("DEVELOPER"))).toBe("open");
-    expect(visibleModules(DEFAULT_CONFIG, person())).toEqual({ pets: "open", groups: "open" });
+    const unbuilt = MODULE_KEYS.filter((key) => (MODULES[key].defaultState as string) === "DEV_ONLY");
+    for (const key of unbuilt) {
+      expect(moduleAccess(DEFAULT_CONFIG, key, person())).toBe("hidden");
+      expect(moduleAccess(DEFAULT_CONFIG, key, person("DEVELOPER"))).toBe("open");
+    }
+    const built = MODULE_KEYS.filter((key) => !unbuilt.includes(key));
+    expect(visibleModules(DEFAULT_CONFIG, person())).toEqual(Object.fromEntries(built.map((key) => [key, "open"])));
     for (const key of MODULE_KEYS) {
       for (const needed of MODULES[key].needs) expect(MODULE_KEYS).toContain(needed);
     }
@@ -80,7 +84,7 @@ describe("feature flags", () => {
   const setting = (change: Partial<FlagSetting>): PlatformConfig => ({
     ...DEFAULT_CONFIG,
     flags: {
-      "overview.sampleData": {
+      "overview.weightTrends": {
         defaultOn: false,
         allow: EMPTY_AUDIENCE,
         block: { userIds: [], householdIds: [] },
@@ -90,21 +94,21 @@ describe("feature flags", () => {
   });
 
   it("uses the default from code until changed", () => {
-    expect(flagOn(DEFAULT_CONFIG, "overview.sampleData", person())).toBe(true);
-    expect(flagOn(setting({}), "overview.sampleData", person())).toBe(false);
+    expect(flagOn(DEFAULT_CONFIG, "overview.weightTrends", person())).toBe(true);
+    expect(flagOn(setting({}), "overview.weightTrends", person())).toBe(false);
   });
 
   it("checks block, then person, household and role, then the default", () => {
     const allowed = setting({ allow: { appRoles: ["DEVELOPER"], userIds: ["u2"], householdIds: ["h1"] } });
-    expect(flagOn(allowed, "overview.sampleData", person("USER", "u2"))).toBe(true);
-    expect(flagOn(allowed, "overview.sampleData", person("USER", "u3"))).toBe(true); // in household h1
-    expect(flagOn(allowed, "overview.sampleData", { user: { id: "u3", appRole: "DEVELOPER" } })).toBe(true);
-    expect(flagOn(allowed, "overview.sampleData", { user: { id: "u3", appRole: "USER" }, householdId: "h2" })).toBe(false);
+    expect(flagOn(allowed, "overview.weightTrends", person("USER", "u2"))).toBe(true);
+    expect(flagOn(allowed, "overview.weightTrends", person("USER", "u3"))).toBe(true); // in household h1
+    expect(flagOn(allowed, "overview.weightTrends", { user: { id: "u3", appRole: "DEVELOPER" } })).toBe(true);
+    expect(flagOn(allowed, "overview.weightTrends", { user: { id: "u3", appRole: "USER" }, householdId: "h2" })).toBe(false);
 
     const blocked = setting({ defaultOn: true, allow: { ...EMPTY_AUDIENCE, userIds: ["u2"] }, block: { userIds: ["u2"], householdIds: ["h2"] } });
-    expect(flagOn(blocked, "overview.sampleData", person("USER", "u2"))).toBe(false);
-    expect(flagOn(blocked, "overview.sampleData", { user: { id: "u5", appRole: "SUPER_ADMIN" }, householdId: "h2" })).toBe(false);
-    expect(flagOn(blocked, "overview.sampleData", person("USER", "u5"))).toBe(true);
+    expect(flagOn(blocked, "overview.weightTrends", person("USER", "u2"))).toBe(false);
+    expect(flagOn(blocked, "overview.weightTrends", { user: { id: "u5", appRole: "SUPER_ADMIN" }, householdId: "h2" })).toBe(false);
+    expect(flagOn(blocked, "overview.weightTrends", person("USER", "u5"))).toBe(true);
   });
 });
 
@@ -131,7 +135,9 @@ describe("permissions", () => {
       "household:MEMBER": { grant: ["members.manage", "household.delete", "household.transfer"], revoke: [] },
       "household:OWNER": { grant: [], revoke: ["members.manage"] },
     };
-    expect(householdPermissionsOf("MEMBER", overrides).sort()).toEqual(["members.manage", "pets.edit"]);
+    expect(householdPermissionsOf("MEMBER", overrides)).toContain("members.manage");
+    expect(householdPermissionsOf("MEMBER", overrides)).not.toContain("household.delete");
+    expect(householdPermissionsOf("MEMBER", overrides)).not.toContain("household.transfer");
     expect(householdPermissionsOf("OWNER", overrides)).toContain("members.manage");
     expect(householdPermissionsOf("OWNER", overrides)).toContain("household.delete");
   });

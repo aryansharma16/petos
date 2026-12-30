@@ -28,16 +28,18 @@ const unbuilt = "DEV_ONLY" as ModuleState;
 export const MODULES = {
   pets: { label: "My Pets", needs: [], defaultState: "ACTIVE" },
   groups: { label: "Pet Groups", needs: ["pets"], defaultState: "ACTIVE" },
-  health: { label: "Healthcare", needs: ["pets"], defaultState: unbuilt },
-  vaccinations: { label: "Vaccinations", needs: ["health"], defaultState: unbuilt },
-  nutrition: { label: "Nutrition & Food", needs: ["pets"], defaultState: unbuilt },
+  health: { label: "Healthcare", needs: ["pets"], defaultState: "ACTIVE" },
+  vaccinations: { label: "Vaccinations", needs: ["health"], defaultState: "ACTIVE" },
+  vets: { label: "Vet Directory", needs: [], defaultState: "ACTIVE" },
+  nutrition: { label: "Nutrition & Food", needs: ["pets"], defaultState: "ACTIVE" },
   gallery: { label: "Gallery & Memories", needs: ["pets"], defaultState: unbuilt },
-  activities: { label: "Daily Activities", needs: ["pets"], defaultState: unbuilt },
-  reminders: { label: "Reminders", needs: [], defaultState: unbuilt },
-  expenses: { label: "Expenses", needs: [], defaultState: unbuilt },
+  activities: { label: "Daily Activities", needs: ["pets"], defaultState: "ACTIVE" },
+  reminders: { label: "Reminders", needs: [], defaultState: "ACTIVE" },
+  expenses: { label: "Expenses", needs: [], defaultState: "ACTIVE" },
   documents: { label: "Documents", needs: ["pets"], defaultState: unbuilt },
-  habitats: { label: "Habitats & Aquarium", needs: [], defaultState: unbuilt },
-  knowledge: { label: "Knowledge Hub", needs: [], defaultState: unbuilt },
+  papers: { label: "Insurance & Travel", needs: ["pets"], defaultState: "ACTIVE" },
+  habitats: { label: "Habitats & Aquarium", needs: ["pets"], defaultState: "ACTIVE" },
+  knowledge: { label: "Knowledge Hub", needs: [], defaultState: "ACTIVE" },
 } as const satisfies Record<string, ModuleInfo>;
 
 export type ModuleKey = keyof typeof MODULES;
@@ -55,10 +57,10 @@ type FlagInfo = {
 
 /** To add a flag, add it here and check it with `flagOn()`. The admin panel then lists it. */
 export const FLAGS = {
-  "overview.sampleData": {
-    label: "Sample data on the overview",
-    description: "Shows example pets, meals and reminders on the overview until the real dashboard arrives.",
-    module: null,
+  "overview.weightTrends": {
+    label: "Weight trends on the overview",
+    description: "Shows a weight chart on the overview for each pet with two or more weights recorded.",
+    module: "health",
     defaultOn: true,
   },
 } as const satisfies Record<string, FlagInfo>;

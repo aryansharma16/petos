@@ -12,7 +12,16 @@ import { visibleModules, type ModuleAccess } from "@/server/access/resolve";
 import { ActionError } from "@/server/action-error";
 import { audit } from "@/server/audit";
 import { inTransaction } from "@/server/db/connection";
-import { checkChoices, deleteAllIn, namesOf } from "@/modules/pets/service";
+import { deleteAllIn as deleteActivities } from "@/modules/activities/service";
+import { deleteAllIn as deleteExpenses } from "@/modules/expenses/service";
+import { deleteAllIn as deleteHabitats } from "@/modules/habitats/service";
+import { deleteAllIn as deleteHealth } from "@/modules/health/service";
+import { deleteAllIn as deleteFoundPages } from "@/modules/identity/service";
+import { deleteAllIn as deleteNutrition } from "@/modules/nutrition/service";
+import { checkChoices, deleteAllIn as deletePets, namesOf } from "@/modules/pets/service";
+import { deleteAllIn as deleteReminders } from "@/modules/reminders/service";
+import { deleteAllIn as deletePapers } from "@/modules/papers/service";
+import { deleteAllIn as deleteVets } from "@/modules/vets/service";
 import { HouseholdMemberModel, HouseholdModel, InvitationModel } from "./models";
 import {
   limitsPets,
@@ -73,7 +82,17 @@ export async function deleteHousehold({ user, household }: HouseholdContext, con
   if (confirmName.trim() !== household.name) throw new ActionError("Type the household's name exactly to confirm.");
   const householdId = household.id;
   await inTransaction(async (session) => {
-    await deleteAllIn(householdId, session);
+    // Every collection a household owns. tests/integration checks that none is missed.
+    await deleteHealth(householdId, session);
+    await deleteReminders(householdId, session);
+    await deleteNutrition(householdId, session);
+    await deleteExpenses(householdId, session);
+    await deleteActivities(householdId, session);
+    await deleteHabitats(householdId, session);
+    await deleteVets(householdId, session);
+    await deletePapers(householdId, session);
+    await deleteFoundPages(householdId, session);
+    await deletePets(householdId, session);
     await InvitationModel.deleteMany({ householdId }, { session });
     await HouseholdMemberModel.deleteMany({ householdId }, { session });
     const { deletedCount } = await HouseholdModel.deleteOne({ _id: householdId }, { session });

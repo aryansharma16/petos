@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,8 +15,12 @@ import { PetAvatar } from "@/modules/pets/components/pet-avatar";
 import { BackLink, Facts } from "@/modules/pets/components/profile-parts";
 import { archivedLabel, sexLabel, speciesLine } from "@/modules/pets/format";
 import { getPet } from "@/modules/pets/service";
+import { PetHealthCard } from "@/modules/health/components/pet-health-card";
+import { petHealthSummary } from "@/modules/health/service";
+import { FoundCard } from "@/modules/identity/components/found-card";
+import { getFoundPage } from "@/modules/identity/service";
 import { describeAttributes, speciesOf } from "@/species/registry";
-import { hasPermission } from "@/server/access/household";
+import { hasPermission, moduleAccessIn } from "@/server/access/household";
 import { requireHousehold } from "@/server/access/require-household";
 
 export const metadata: Metadata = { title: "Pet profile" };
@@ -41,6 +45,10 @@ async function Pet({ params }: Pick<Props, "params">) {
   const canEdit = hasPermission(context, "pets.edit");
   const canDelete = hasPermission(context, "pets.delete");
   const archived = pet.status === "ARCHIVED";
+  const health = moduleAccessIn(context, "health") === "open" ? await petHealthSummary(context, pet) : null;
+  // The QR code is managed by people who edit pets, and only for pets still with the household.
+  const showFound = canEdit && !archived;
+  const found = showFound ? await getFoundPage(context, pet.id) : null;
   const birthday = pet.birthDate && `${formatDate(pet.birthDate)}${pet.birthDateApproximate ? " (a guess)" : ""}`;
 
   return (
@@ -106,6 +114,10 @@ async function Pet({ params }: Pick<Props, "params">) {
           </Card>
         )}
       </div>
+      {showFound && <FoundCard householdId={householdId} petId={pet.id} petName={pet.name} settings={found} />}
+      {health && (
+        <PetHealthCard summary={health} today={today} href={`${householdPath(householdId, "health")}?pet=${pet.id}` as Route} />
+      )}
     </Page>
   );
 }
